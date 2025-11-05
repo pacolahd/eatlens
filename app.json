@@ -1,12 +1,13 @@
 {
   "expo": {
-    "name": "starter-kit-expo",
-    "slug": "starter-kit-expo",
+    "name": "EatLens",
+    "slug": "eatlens",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "starterkitexpo",
+    "scheme": "eatlens",
     "userInterfaceStyle": "automatic",
+    "description": "Transform meal tracking with AI! Simply snap a photo and let EatLens analyze your food. Get instant insights on ingredients, healthiness, and nutrition. Build healthy habits with streak tracking and personalized insights.",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/images/splash-icon.png",
@@ -14,9 +15,11 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.eatlens.app"
     },
     "android": {
+      "package": "com.eatlens.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
