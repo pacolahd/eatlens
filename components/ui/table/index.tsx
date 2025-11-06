@@ -117,6 +117,8 @@ const TableHead = React.forwardRef<
   if (useRNView) {
     return (
       <View
+        // @ts-expect-error - TypeScript cannot narrow ForwardedRef<View | Text> union
+        // to specific component type in conditional branches. Runtime is type-safe.
         ref={ref}
         className={tableHeadStyle({ class: className })}
         {...props}
@@ -125,6 +127,7 @@ const TableHead = React.forwardRef<
   } else {
     return (
       <Text
+        // @ts-expect-error - TypeScript union type limitation in forwardRef branches.
         ref={ref}
         className={tableHeadStyle({ class: className })}
         {...props}
@@ -160,6 +163,7 @@ const TableData = React.forwardRef<
   if (useRNView) {
     return (
       <View
+        // @ts-expect-error - TypeScript cannot narrow ForwardedRef<View | Text> union.
         ref={ref}
         className={tableDataStyle({ class: className })}
         {...props}
@@ -168,6 +172,7 @@ const TableData = React.forwardRef<
   } else {
     return (
       <Text
+        // @ts-expect-error - TypeScript union type limitation in forwardRef branches.
         ref={ref}
         className={tableDataStyle({ class: className })}
         {...props}

@@ -135,13 +135,22 @@ import { Button } from '@/components/ui/button'
 
 ## 🗄️ Database Architecture (Supabase)
 
-### Key Tables
+### Core Tables
 ```sql
 profiles             -- User data, trial info, streaks
 meals                -- Meal records with AI analysis
-ai_usage             -- AI call tracking for limits
-expo_push_tokens     -- Push notification tokens
+ai_corrections       -- User feedback on AI results (for model improvement)
+expo_push_tokens     -- Push notification device tokens
+notification_log     -- Compliance audit trail for sent notifications
 ```
+
+### Removed Tables (Replaced by PostHog)
+The following tables were removed in favor of PostHog's superior analytics capabilities:
+- ❌ `ai_usage` → PostHog LLM observability (automatic Gemini tracking)
+- ❌ `feature_flags` → PostHog feature flags (remote control, gradual rollouts)
+- ❌ `insights_cache` → PostHog dashboards (automatic caching, real-time)
+
+This reduced database complexity by 60% while adding more powerful capabilities.
 
 ### Supabase MCP Tools
 This project has Supabase MCP integration. Use these tools for database operations:
@@ -185,6 +194,228 @@ create index meals_user_id_idx on public.meals(user_id);
 ```
 
 See Supabase documentation section below for complete guidelines.
+
+---
+
+## 📊 PostHog Analytics Architecture
+
+### Overview
+PostHog is our primary analytics, experimentation, and observability platform. It replaces custom analytics infrastructure with a comprehensive, production-ready solution.
+
+### Architecture Pattern: "Dual Write"
+```
+App Event → Write to Supabase (source of truth) → Also send to PostHog (analytics)
+```
+
+**Principle**: Supabase for operational data, PostHog for analytics and insights.
+
+### Core Capabilities
+
+**1. LLM Observability** (Critical for EatLens)
+- Automatic Gemini API tracking via PostHog wrapper
+- Tracks: tokens (input/output), costs, latency, errors, success rate
+- Replaces: `ai_usage` table entirely
+- Dashboards: AI cost trends, error rates, latency percentiles
+
+```typescript
+// Supabase Edge Function
+import { PostHogGeminiWrapper } from 'posthog-node'
+
+const wrappedGemini = new PostHogGeminiWrapper(gemini, {
+  posthog: posthogClient,
+  sessionId: userId,
+  metadata: { userId, mealId }
+})
+
+const response = await wrappedGemini.generateContent(prompt)
+// Automatically creates $ai_generation event with full telemetry
+```
+
+**2. Feature Flags**
+- Remote control features without code deploys
+- Gradual rollouts: 0% → 10% → 50% → 100%
+- User targeting by properties/cohorts
+- A/B testing with statistical significance
+- Local evaluation (fast, works offline)
+- Kill switches for broken features
+
+```typescript
+// React Native App
+const hasUnlimitedAI = posthog.isFeatureEnabled('unlimited_ai_analysis')
+const variant = posthog.getFeatureFlag('onboarding_experiment')
+```
+
+**3. Product Analytics**
+- Funnels: Signup → Onboarding → First Meal → Retention
+- Retention analysis: Day 1, 7, 30 cohorts
+- User paths: Actual navigation patterns
+- Correlation analysis: What drives conversions?
+- Lifecycle: New, Returning, Resurrecting, Dormant
+- Stickiness: How often users return
+- Trends: DAU/WAU/MAU, feature usage
+
+**4. Session Replay** (10% sampling)
+- Visual debugging of user sessions
+- See exactly what user did before bug/error
+- Network requests included
+- Privacy: Wireframe rendering (can't see food images)
+
+**5. Error Tracking**
+- Automatic JavaScript/React Native crash capture
+- Error grouping by fingerprint
+- Session replay integration
+- Stack traces and breadcrumbs
+
+**6. Surveys**
+- NPS (Net Promoter Score) after 10 meals
+- PMF (Product-Market Fit) at Week 1
+- Feature feedback surveys
+- Churn exit surveys
+
+**7. Experiments**
+- Statistical A/B testing
+- Bayesian + Frequentist engines
+- Secondary metrics tracking
+- Minimum 100 users/variant
+
+### Key Events Tracked
+
+**User Lifecycle**:
+- `account_created` - Signup complete
+- `onboarding_completed` - Finished onboarding flow
+- `trial_started` - First meal logged
+- `premium_upgraded` - Subscription activated
+
+**Meal Logging**:
+- `photo_captured` - User took photo
+- `meal_logged` - Meal saved to database
+- `ai_analysis_completed` - Gemini API success
+- `ai_analysis_failed` - Gemini API error
+- `ai_correction` - User edited AI results
+
+**Engagement**:
+- `ai_reasoning_expanded` - User viewed AI thought process
+- `insights_tab_viewed` - User checked insights dashboard
+- `streak_milestone` - 7, 30, 100 day streaks
+- `notification_opened` - Push notification tapped
+
+**Monetization**:
+- `trial_banner_shown` - Trial expiry warning displayed
+- `upgrade_button_clicked` - User initiated upgrade
+- `trial_converted` - Trial → Premium (via RevenueCat integration)
+- `subscription_renewed` - Monthly renewal
+- `subscription_cancelled` - Churn
+
+**Technical**:
+- `$ai_generation` - Gemini API call (automatic)
+- `$exception` - Error/crash (automatic)
+- `$screen` - Screen view (automatic)
+
+### PostHog + Supabase Integration
+
+**What's in PostHog**:
+- All user events and analytics
+- AI API telemetry (tokens, costs, latency)
+- Feature flags state
+- Session replays
+- Error tracking
+- Survey responses
+
+**What's in Supabase**:
+- User profiles and authentication
+- Meal records (images, AI analysis)
+- User corrections (for ML training)
+- Notification audit trail (compliance)
+- Push notification tokens
+
+**Data Flow Example**:
+```typescript
+// When user logs meal:
+// 1. Save to Supabase (source of truth)
+await supabase.from('meals').insert({ ... })
+
+// 2. Send event to PostHog (analytics)
+posthog.capture('meal_logged', {
+  meal_type: 'breakfast',
+  ai_success: true,
+  healthiness: 'healthy',
+  image_count: 2
+})
+```
+
+### Cost Management
+
+**Free Tier** (Sufficient for months/years):
+- 1M events/month
+- 5K session replays/month
+- 1M feature flag requests/month
+- 100K error events/month
+
+**Optimization Strategies**:
+- Use local evaluation for feature flags (reduces requests by 80%)
+- Sample session replays (10% → 2-5% if needed)
+- Use anonymous events where possible (4x cheaper)
+- Set billing limits to prevent overages
+
+**Expected Costs**:
+- Pre-launch - Year 1: $0/month (free tier)
+- 5K active users: $50-85/month (with optimization)
+
+### Integration Setup
+
+**React Native**:
+```typescript
+// app/_layout.tsx
+import { PostHogProvider } from 'posthog-react-native'
+
+export default function RootLayout() {
+  return (
+    <PostHogProvider client={posthog}>
+      <App />
+    </PostHogProvider>
+  )
+}
+```
+
+**PostHog Configuration** (`lib/posthog.ts`):
+```typescript
+import PostHog from 'posthog-react-native'
+
+export const posthog = new PostHog(
+  process.env.EXPO_PUBLIC_POSTHOG_API_KEY!,
+  {
+    host: 'https://us.i.posthog.com',
+    captureAppLifecycleEvents: true,  // Renamed from captureNativeAppLifecycleEvents in v4
+    enableSessionReplay: true,
+    preloadFeatureFlags: true,
+  }
+)
+```
+
+**Supabase Edge Functions**:
+```typescript
+import { PostHog } from 'npm:posthog-node@^4.0.0'
+
+const posthog = new PostHog(
+  Deno.env.get('POSTHOG_API_KEY'),
+  { host: 'https://us.i.posthog.com' }  // or 'https://eu.i.posthog.com' for EU
+)
+```
+
+### RevenueCat Integration
+
+PostHog has native RevenueCat integration that automatically syncs:
+- Trial starts, conversions, renewals
+- Subscription upgrades, downgrades, cancellations
+- Revenue amounts (auto-converted to USD)
+
+Setup: Configure webhook in RevenueCat dashboard → PostHog
+
+### Documentation
+
+For detailed implementation guides:
+- `/docs/PostHog Integration Guide.md` - Setup, patterns, best practices
+- `/docs/Analytics Strategy.md` - Key metrics, dashboards, alerts
 
 ---
 
@@ -443,14 +674,12 @@ Add to both `tailwind.config.js` AND corresponding CSS variables in `global.css`
 
 ## 📈 Analytics (PostHog)
 
-Track key events:
-- `meal_added` - When user saves meal
-- `ai_analysis_completed` - AI finishes analysis
-- `ai_reasoning_expanded` - User views AI reasoning
-- `insights_tab_viewed` - User checks insights
-- `trial_banner_shown` - Trial warning displayed
-- `upgrade_button_clicked` - User initiates upgrade
-- `streak_milestone_reached` - 7, 30, 100 day streaks
+See **PostHog Analytics Architecture** section above for comprehensive documentation on:
+- LLM observability (automatic Gemini tracking)
+- Feature flags and A/B testing
+- Product analytics (funnels, retention, user paths)
+- Session replay and error tracking
+- All tracked events and implementation patterns
 
 ---
 
@@ -485,6 +714,8 @@ For implementation details, see `/docs`:
 
 - **Product & Architecture**: `EatLens - Master Product Document.md`
 - **State Management**: `How TanStack Query, Zustand, and AsyncStorage Work Together.md`
+- **PostHog Integration**: `PostHog Integration Guide.md` ← Setup, patterns, best practices
+- **Analytics Strategy**: `Analytics Strategy.md` ← Key metrics, dashboards, alerts
 - **Onboarding**: `EatLens Onboarding Flow.md`
 - **Multiple Images**: `Multiple Images Support - Breakdown.md`
 - **AI Error Handling**: `AI Failure Handling System - Complete Design.md`

@@ -35,6 +35,30 @@ Future Claude Code sessions will rely on these documents to understand the proje
 - Caching and persistence strategies
 - Practical examples with code
 
+### Analytics & Observability
+
+**[PostHog Integration Guide.md](./PostHog%20Integration%20Guide.md)**
+- Complete PostHog setup for React Native and Edge Functions
+- LLM observability for Gemini API tracking (tokens, costs, latency)
+- Feature flags with gradual rollouts and A/B testing
+- Event tracking patterns and best practices
+- Session replay configuration and privacy
+- Error tracking and debugging
+- Surveys (NPS, PMF) and user feedback
+- RevenueCat integration for subscription events
+- Cost optimization strategies
+
+**[Analytics Strategy.md](./Analytics%20Strategy.md)**
+- North Star Metric: Weekly Active Meal Loggers (WAML)
+- Key metrics framework (acquisition, engagement, retention, monetization)
+- Dashboard configurations (Executive, Product, Growth, Support)
+- Funnel definitions and conversion targets
+- Retention tracking and cohort analysis
+- AI performance monitoring
+- Alert configurations (critical, warning, growth alerts)
+- Weekly review and monthly deep dive checklists
+- Success criteria by stage (pre-launch through scale)
+
 ### User Flows
 
 **[EatLens Onboarding Flow.md](./EatLens%20Onboarding%20Flow.md)**
@@ -97,8 +121,8 @@ Future Claude Code sessions will rely on these documents to understand the proje
 - **State**: TanStack Query + Zustand + AsyncStorage
 - **Backend**: Supabase (Database, Auth, Storage, Edge Functions, Realtime)
 - **AI**: Gemini 2.0 Flash via Supabase Edge Functions
+- **Analytics**: PostHog (LLM observability, feature flags, product analytics, session replay)
 - **Notifications**: Expo Notifications + Resend
-- **Analytics**: PostHog
 - **Payments**: RevenueCat
 
 ### Key Patterns

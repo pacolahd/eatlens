@@ -48,6 +48,9 @@ const BottomSheetContext = createContext<{
   handleOpen: () => void;
 }>({
   visible: false,
+  // @ts-expect-error - React 19 ref compatibility: @gorhom/bottom-sheet@5.0.0-alpha.11
+  // expects non-nullable BottomSheetMethods type, but React 19 useRef properly
+  // initializes refs as null. Runtime safe due to optional chaining usage.
   bottomSheetRef: { current: null },
   handleClose: () => {},
   handleOpen: () => {},
@@ -85,6 +88,8 @@ export const BottomSheet = ({
     <BottomSheetContext.Provider
       value={{
         visible,
+        // @ts-expect-error - React 19 ref type mismatch with alpha library version.
+        // Runtime behavior is correct, awaiting library update for React 19 support.
         bottomSheetRef,
         handleClose,
         handleOpen,
