@@ -1,8 +1,7 @@
 import { supabase } from '../supabase'
 import type { Database } from '../database.types'
 import type { HealthGoal, NotificationTime } from '@/stores/onboardingStore'
-
-type NotificationPreferences = Database['public']['Tables']['profiles']['Row']['notification_preferences']
+import {NotificationPreferences} from "@/types/index.ts";
 
 export interface CompleteOnboardingInput {
   userId: string
@@ -29,7 +28,33 @@ export async function completeOnboarding(input: CompleteOnboardingInput) {
   } = input
 
   try {
-    // 1. Update profile with onboarding data
+    // 1. Check if profile exists, create if missing (defensive programming)
+    const { data: existingProfile } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', userId)
+      .single()
+
+    if (!existingProfile) {
+      // Profile missing! Create it now (should not happen with trigger, but defensive)
+      const { data: userData } = await supabase.auth.getUser()
+
+      const { error: insertError } = await supabase
+        .from('profiles')
+        .insert({
+          id: userId,
+          email: userData.user?.email || '',
+          name: userData.user?.user_metadata?.full_name || 'User',
+          trial_start_date: new Date().toISOString(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        })
+
+      if (insertError) {
+        throw insertError
+      }
+    }
+
+    // 2. Update profile with onboarding data (now guaranteed to exist)
     const { error: profileError } = await supabase
       .from('profiles')
       .update({
@@ -44,7 +69,7 @@ export async function completeOnboarding(input: CompleteOnboardingInput) {
       throw profileError
     }
 
-    // 2. Save push token if provided
+    // 3. Save push token if provided
     if (pushToken && deviceType) {
       const { error: tokenError } = await supabase
         .from('expo_push_tokens')

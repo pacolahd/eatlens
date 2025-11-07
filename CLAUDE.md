@@ -39,6 +39,7 @@ See `/docs/EatLens - Master Product Document.md` for complete product vision, ti
 ### Frontend
 - **React Native 0.81.5** with **Expo SDK 54**
 - **Expo Router ~6.0.14** - File-based routing with typed routes
+- **Expo Dev Client** - Custom development builds (enables notifications & native modules)
 - **NativeWind 4.2** - Tailwind CSS for React Native
 - **Gluestack UI 3.x** - Pre-built component library
 - **React Native Reanimated 4.1** - Animations
@@ -1309,10 +1310,17 @@ const signUpSchema = z.object({
 ## 📦 Development Commands
 
 ### Running the App
+
+**For Development with Expo Go:**
 - `npm start` - Start Expo dev server
-- `npm run android` - Run on Android
-- `npm run ios` - Run on iOS
-- `npm run web` - Run web version
+- Scan QR code in Expo Go app
+
+**For Development Build (Recommended - Full Features):**
+- `npx expo run:ios` - Build & run on iOS simulator/device
+- `npx expo run:android` - Build & run on Android emulator/device
+- `npx expo start --dev-client` - Start dev server for development build
+
+**Important:** Use development builds to test features that don't work in Expo Go (notifications, custom native modules). See `/docs/Development Build Strategy.md` for full details.
 
 ### Building
 - `npm run build` - Export web build to `dist/`

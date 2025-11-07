@@ -14,7 +14,7 @@ import { posthog } from '@/lib/posthog'
 
 export default function CompleteScreen() {
   const router = useRouter()
-  const user = useAuthStore((state) => state.user)
+  const { user, initialized } = useAuthStore()
   const {
     selectedGoals,
     notificationsEnabled,
@@ -29,10 +29,21 @@ export default function CompleteScreen() {
   const [error, setError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState(false)
 
+  // Check auth state - redirect to login if not authenticated
+  useEffect(() => {
+    if (initialized && !user) {
+      // Auth is initialized but no user - redirect to login
+      router.replace('/login' as any)
+    }
+  }, [initialized, user, router])
+
   // Auto-save onboarding data when screen loads
   useEffect(() => {
-    saveOnboardingData()
-  }, [])
+    // Only save if we have a user
+    if (user) {
+      saveOnboardingData()
+    }
+  }, [user])
 
   const saveOnboardingData = async () => {
     try {
@@ -96,7 +107,35 @@ export default function CompleteScreen() {
     router.replace('/camera' as any)
   }
 
-  // Loading state
+  // Wait for auth to initialize
+  if (!initialized) {
+    return (
+      <Box className="flex-1 bg-background-0 items-center justify-center px-6">
+        <VStack space="lg" className="items-center">
+          <Spinner size="large" />
+          <Text className="text-typography-700 text-center">
+            Loading...
+          </Text>
+        </VStack>
+      </Box>
+    )
+  }
+
+  // Redirect to login if no user (handled by useEffect above, but show loading meanwhile)
+  if (!user) {
+    return (
+      <Box className="flex-1 bg-background-0 items-center justify-center px-6">
+        <VStack space="lg" className="items-center">
+          <Spinner size="large" />
+          <Text className="text-typography-700 text-center">
+            Redirecting...
+          </Text>
+        </VStack>
+      </Box>
+    )
+  }
+
+  // Loading state while saving onboarding data
   if (loading) {
     return (
       <Box className="flex-1 bg-background-0 items-center justify-center px-6">

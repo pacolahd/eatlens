@@ -9,6 +9,7 @@ export interface AuthResult {
 
 /**
  * Sign up a new user with email and password
+ * @throws {AuthError} If signup fails
  */
 export async function signUp(
   email: string,
@@ -25,15 +26,20 @@ export async function signUp(
     },
   })
 
+  if (error) {
+    throw error
+  }
+
   return {
     user: data.user,
     session: data.session,
-    error,
+    error: null,
   }
 }
 
 /**
  * Sign in an existing user with email and password
+ * @throws {AuthError} If sign in fails
  */
 export async function signIn(email: string, password: string): Promise<AuthResult> {
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -41,10 +47,14 @@ export async function signIn(email: string, password: string): Promise<AuthResul
     password,
   })
 
+  if (error) {
+    throw error
+  }
+
   return {
     user: data.user,
     session: data.session,
-    error,
+    error: null,
   }
 }
 

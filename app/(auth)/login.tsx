@@ -10,6 +10,7 @@ import { Button, ButtonText, ButtonSpinner } from '@/components/ui/button'
 import { FormControl, FormControlError, FormControlErrorText, FormControlLabel, FormControlLabelText } from '@/components/ui/form-control'
 import { signInSchema, type SignInInput } from '@/zod_validators/auth.validators'
 import { useAuthStore } from '@/stores/authStore'
+import { useOnboardingStore } from '@/stores/onboardingStore'
 import { handleValidationError, isValidationError } from '@/lib/errors'
 import { posthog } from '@/lib/posthog'
 import type { AppError } from '@/types'
@@ -56,8 +57,13 @@ export default function LoginScreen() {
         method: 'email',
       })
 
-      // Note: Navigation is handled by app/index.tsx based on auth state
-      // If user is authenticated, they'll be routed to onboarding or main app
+      // Navigate based on onboarding completion status
+      const onboardingCompleted = useOnboardingStore.getState().completed
+      if (onboardingCompleted) {
+        router.replace('/camera' as any)  // Main app
+      } else {
+        router.replace('/goals' as any)   // Start onboarding
+      }
     } catch (error) {
       if (isValidationError(error)) {
         // Handle validation errors
@@ -72,6 +78,11 @@ export default function LoginScreen() {
         })
 
         setErrors(fieldErrors)
+      } else {
+        // Handle auth errors (invalid credentials, etc.)
+        // These are already set in authStore.error by the signIn action
+        // Just log for debugging
+        console.error('Sign in error:', error)
       }
     } finally {
       setLoading(false)

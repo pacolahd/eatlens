@@ -11,13 +11,16 @@ import { FormControl, FormControlError, FormControlErrorText, FormControlLabel, 
 import { Checkbox, CheckboxIndicator, CheckboxIcon, CheckboxLabel } from '@/components/ui/checkbox'
 import { Check } from 'lucide-react-native'
 import { signUpSchema, type SignUpInput } from '@/zod_validators/auth.validators'
-import { signUp } from '@/lib/auth'
+import { useAuthStore } from '@/stores/authStore'
 import { handleAuthError, handleValidationError, isValidationError } from '@/lib/errors'
 import { posthog } from '@/lib/posthog'
 import type { AppError } from '@/types'
 
 export default function SignUpScreen() {
   const router = useRouter()
+  const signUp = useAuthStore((state) => state.signUp)
+  const error: AppError | null = useAuthStore((state) => state.error)
+
   const [formData, setFormData] = useState<SignUpInput>({
     fullName: '',
     email: '',
@@ -26,7 +29,7 @@ export default function SignUpScreen() {
   })
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [globalError, setGlobalError] = useState<AppError | null>(null)
+  const [localError, setLocalError] = useState<AppError | null>(null)
   const [loading, setLoading] = useState(false)
 
   const handleInputChange = (field: keyof SignUpInput, value: string) => {
@@ -39,18 +42,18 @@ export default function SignUpScreen() {
         return newErrors
       })
     }
-    setGlobalError(null)
+    setLocalError(null)
   }
 
   const handleSignUp = async () => {
     try {
       // Clear previous errors
       setErrors({})
-      setGlobalError(null)
+      setLocalError(null)
 
       // Validate terms acceptance
       if (!acceptedTerms) {
-        setGlobalError({
+        setLocalError({
           code: 'TERMS_NOT_ACCEPTED',
           message: 'You must accept the Terms of Service and Privacy Policy',
           userMessage: 'Please accept the Terms of Service and Privacy Policy',
@@ -66,29 +69,21 @@ export default function SignUpScreen() {
 
       setLoading(true)
 
-      // Attempt sign up
-      const { user, error } = await signUp(
+      // Attempt sign up (uses authStore which handles errors and user state)
+      await signUp(
         validatedData.email,
         validatedData.password,
         validatedData.fullName
       )
 
-      if (error) {
-        const appError = handleAuthError(error)
-        setGlobalError(appError)
-        return
-      }
+      // Track successful signup
+      posthog.capture('user_registered', {
+        method: 'email',
+      })
 
-      if (user) {
-        // Track successful signup
-        posthog.capture('user_registered', {
-          method: 'email',
-          user_id: user.id,
-        })
-
-        // Navigate to onboarding (goals screen)
-        router.replace('/goals' as any)
-      }
+      // Navigate to onboarding (goals screen)
+      // Note: Navigation happens here immediately after successful signup
+      router.replace('/goals' as any)
     } catch (error) {
       if (isValidationError(error)) {
         // Handle validation errors
@@ -103,10 +98,10 @@ export default function SignUpScreen() {
         })
 
         setErrors(fieldErrors)
-        setGlobalError(appError)
+        setLocalError(appError)
       } else {
         // Handle unexpected errors
-        setGlobalError({
+        setLocalError({
           code: 'UNKNOWN_ERROR',
           message: String(error),
           userMessage: 'Something went wrong. Please try again',
@@ -142,10 +137,10 @@ export default function SignUpScreen() {
               </Text>
             </VStack>
 
-            {/* Global Error */}
-            {globalError && (
+            {/* Global Error (from authStore or local validation) */}
+            {(error || localError) && (
               <Box className="bg-error-50 border border-error-200 rounded-lg p-4">
-                <Text className="text-error-700">{globalError.userMessage}</Text>
+                <Text className="text-error-700">{(error || localError)?.userMessage}</Text>
               </Box>
             )}
 

@@ -47,7 +47,7 @@ export default function CarouselScreen() {
     await AsyncStorage.setItem('carousel_shown', 'true')
 
     // Navigate to login (skip assumes existing user)
-    router.replace('/login' as any)
+    router.replace('/goals' as any)
   }
 
   return (

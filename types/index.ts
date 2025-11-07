@@ -13,6 +13,7 @@ export type MealUpdate = Database['public']['Tables']['meals']['Update']
 export type AICorrection = Database['public']['Tables']['ai_corrections']['Row']
 export type ExpoPushToken = Database['public']['Tables']['expo_push_tokens']['Row']
 export type NotificationLog = Database['public']['Tables']['notification_log']['Row']
+export type NotificationPreferences = Database['public']['Tables']['profiles']['Row']['notification_preferences']
 
 // Meal-specific types
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack'
