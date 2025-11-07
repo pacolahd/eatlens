@@ -84,3 +84,16 @@ export interface QualityAssessment {
   quality_issues: string[]
   improvement_suggestions: string[]
 }
+
+// Complete AI analysis response
+// Note: Edge Function has its own copy of this interface since it can't reference app types
+export interface AIAnalysisResponse {
+  description: string
+  meal_type: MealType
+  ingredients: string[]
+  cuisine: string | null
+  healthiness: Healthiness
+  confidence: number
+  reasoning: AIReasoning
+  quality_assessment: QualityAssessment
+}

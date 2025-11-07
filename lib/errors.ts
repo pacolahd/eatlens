@@ -1,5 +1,6 @@
 import type { AuthError } from '@supabase/supabase-js'
 import type { AppError, ErrorSeverity } from '@/types'
+import { ZodError, type ZodIssue } from 'zod'
 import { posthog } from './posthog'
 
 // Supabase Auth error codes to user-friendly messages
@@ -171,6 +172,52 @@ export function handleSupabaseError(error: any, operation: string): AppError {
 }
 
 /**
+ * Handle Zod validation errors
+ */
+export function handleValidationError(error: ZodError<any>, contextName?: string): AppError {
+  const firstError = error.issues[0]
+  const field = firstError.path.join('.')
+  const message = firstError.message
+
+  const userMessage = field
+    ? `${field}: ${message}`
+    : message
+
+  const appError: AppError = {
+    code: 'VALIDATION_ERROR',
+    message: `Validation failed: ${userMessage}`,
+    userMessage,
+    severity: 'warning',
+    retryable: false, // Validation errors require user action, not retry
+    originalError: error,
+    context: {
+      field,
+      validationErrors: error.issues as any,
+      contextName,
+    },
+    timestamp: new Date(),
+  }
+
+  // Track validation error in PostHog
+  posthog.capture('validation_error', {
+    error_code: 'VALIDATION_ERROR',
+    field,
+    validation_message: message,
+    context: contextName || '',
+    error_count: error.issues.length,
+  })
+
+  return appError
+}
+
+/**
+ * Check if error is a ZodError and handle it
+ */
+export function isValidationError(error: unknown): error is ZodError<any> {
+  return error instanceof ZodError
+}
+
+/**
  * Log error to analytics and console
  */
 export function logError(error: AppError, context?: Record<string, any>) {
@@ -178,7 +225,7 @@ export function logError(error: AppError, context?: Record<string, any>) {
   if (__DEV__) {
     console.error('[ERROR]', error.code, error.message, context)
   }
-  
+
   // Production logging to PostHog
   posthog.capture('app_error', {
     error_code: error.code,

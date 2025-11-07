@@ -783,6 +783,407 @@ queryClient.invalidateQueries({ queryKey: ['profile', userId] })
 
 ---
 
+## State Management with Zustand
+
+### Why Zustand Instead of React Context
+
+**Previous Implementation:**
+- AuthContext and NetworkContext using React Context API
+- Provider wrapping in app/_layout.tsx
+- useAuth() and useNetwork() hooks
+
+**New Implementation:**
+- Zustand stores with persist middleware
+- No provider wrapping needed
+- Direct store access with selector pattern
+
+**Benefits:**
+- Better performance (selector-based re-renders)
+- Built-in persistence via AsyncStorage
+- No provider hell in component tree
+- Simpler testing and debugging
+- TypeScript-first design
+
+### Auth Store Usage
+
+**Instead of useAuth():**
+```typescript
+// ❌ Old way (AuthContext)
+const { user, session, loading, error, signOut } = useAuth()
+
+// ✅ New way (Zustand authStore)
+const user = useAuthStore((state) => state.user)
+const session = useAuthStore((state) => state.session)
+const loading = useAuthStore((state) => state.loading)
+const error = useAuthStore((state) => state.error)
+const signOut = useAuthStore((state) => state.signOut)
+```
+
+**Optimized Selector Pattern:**
+```typescript
+// Only re-renders when user changes
+const user = useAuthStore((state) => state.user)
+
+// Only re-renders when loading changes
+const loading = useAuthStore((state) => state.loading)
+```
+
+**Multiple Selectors:**
+```typescript
+const { signIn, signOut, clearError } = useAuthStore((state) => ({
+  signIn: state.signIn,
+  signOut: state.signOut,
+  clearError: state.clearError,
+}))
+```
+
+### Network Store Usage
+
+**Instead of useNetwork():**
+```typescript
+// ❌ Old way (NetworkContext)
+const { isOffline, isConnected, connectionType } = useNetwork()
+
+// ✅ New way (Zustand networkStore)
+const isOffline = useNetworkStore((state) => state.isOffline)
+const isConnected = useNetworkStore((state) => state.isConnected)
+const connectionType = useNetworkStore((state) => state.connectionType)
+```
+
+### UI Store for Preferences
+
+**Theme Management:**
+```typescript
+const colorMode = useUIStore((state) => state.colorMode)
+const toggleColorMode = useUIStore((state) => state.toggleColorMode)
+
+<Fab onPress={toggleColorMode}>
+  <FabIcon as={colorMode === 'dark' ? MoonIcon : SunIcon} />
+</Fab>
+```
+
+**Filter Management:**
+```typescript
+const healthinessFilter = useUIStore((state) => state.selectedHealthinessFilter)
+const setHealthinessFilter = useUIStore((state) => state.setHealthinessFilter)
+const resetFilters = useUIStore((state) => state.resetFilters)
+
+<Button onPress={() => setHealthinessFilter('healthy')}>
+  Healthy Only
+</Button>
+<Button onPress={resetFilters}>
+  Clear Filters
+</Button>
+```
+
+### Onboarding Store
+
+**Step Management:**
+```typescript
+const currentStep = useOnboardingStore((state) => state.currentStep)
+const nextStep = useOnboardingStore((state) => state.nextStep)
+const previousStep = useOnboardingStore((state) => state.previousStep)
+
+<Button onPress={nextStep}>Continue</Button>
+<Button onPress={previousStep}>Back</Button>
+```
+
+**Goal Selection (0-2 Optional Generic Goals):**
+```typescript
+const selectedGoals = useOnboardingStore((state) => state.selectedGoals)
+const toggleGoal = useOnboardingStore((state) => state.toggleGoal)
+
+// Generic motivational goals (as documented)
+<Checkbox
+  checked={selectedGoals.includes('build_healthier_habits')}
+  onPress={() => toggleGoal('build_healthier_habits')}
+>
+  🥗 Build healthier eating habits
+</Checkbox>
+
+<Checkbox
+  checked={selectedGoals.includes('track_visually')}
+  onPress={() => toggleGoal('track_visually')}
+>
+  📸 Track what I eat visually
+</Checkbox>
+```
+
+**Complete Onboarding:**
+```typescript
+const completeOnboarding = useOnboardingStore((state) => state.completeOnboarding)
+const selectedGoals = useOnboardingStore((state) => state.selectedGoals)
+const notificationsEnabled = useOnboardingStore((state) => state.notificationsEnabled)
+
+// Validate all data with Zod before saving (goals 0-2 optional)
+const result = completeOnboardingSchema.safeParse({
+  selectedGoals,        // Optional array (0-2 goals)
+  notificationsEnabled, // Required boolean
+})
+
+if (result.success) {
+  await saveToSupabase(result.data)
+  completeOnboarding()
+}
+```
+
+---
+
+## Runtime Validation with Zod
+
+### Why Zod?
+
+**TypeScript Limitations:**
+- TypeScript only validates at compile-time
+- Types are erased at runtime
+- Cannot validate user input, API responses, or environment variables at runtime
+
+**Zod Solves This:**
+- Runtime validation with actual JavaScript code
+- User-friendly error messages
+- Type inference from schemas (DRY)
+- Fail-fast on invalid data
+
+### Form Validation Example
+
+**Sign Up Form:**
+```typescript
+import { signUpSchema } from '@/zod_validators/auth.validators'
+import { handleValidationError } from '@/lib/errors'
+
+const handleSignUp = async (formData: {
+  email: string
+  password: string
+  confirmPassword: string
+  fullName: string
+}) => {
+  // Validate form data
+  const result = signUpSchema.safeParse(formData)
+
+  if (!result.success) {
+    // Show validation error to user
+    const appError = handleValidationError(result.error, 'sign_up')
+    setError(appError)
+    return
+  }
+
+  // Data is now validated and typed
+  const { email, password, fullName } = result.data
+
+  // Proceed with sign up
+  await signUp(email, password, fullName)
+}
+```
+
+**Password Requirements (Enforced by Zod):**
+- At least 8 characters
+- One uppercase letter
+- One lowercase letter
+- One number
+- Passwords must match (confirmPassword)
+
+**Validation Messages:**
+```typescript
+// email validation
+"email: Please enter a valid email address"
+
+// password validation
+"password: Password must be at least 8 characters"
+"password: Password must contain at least one uppercase letter"
+"confirmPassword: Passwords don't match"
+
+// fullName validation
+"fullName: Name must be at least 2 characters"
+"fullName: Name can only contain letters, spaces, hyphens, and apostrophes"
+```
+
+### Onboarding Validation
+
+**Goals Step (0-2 Optional):**
+```typescript
+import { goalsStepSchema } from '@/zod_validators/onboarding.validators'
+
+const handleContinue = () => {
+  const result = goalsStepSchema.safeParse({ selectedGoals })
+
+  if (!result.success) {
+    // "Please select no more than 2 goals"
+    // Note: Goals are optional (0-2), so no minimum required
+    const appError = handleValidationError(result.error, 'goals_step')
+    setError(appError)
+    return
+  }
+
+  nextStep()
+}
+
+// Example goals (generic motivational):
+// - build_healthier_habits
+// - understand_patterns
+// - stay_consistent
+// - be_mindful
+// - track_visually
+```
+
+**Complete Onboarding:**
+```typescript
+import { completeOnboardingSchema } from '@/zod_validators/onboarding.validators'
+
+const result = completeOnboardingSchema.safeParse({
+  selectedGoals,        // Optional array (0-2 generic motivational goals)
+  notificationsEnabled, // Required boolean
+})
+
+if (result.success) {
+  // All data validated - safe to save
+  await supabase.from('profiles').update({
+    goals: result.data.selectedGoals,  // Generic string array
+    notification_preferences: {
+      enabled: result.data.notificationsEnabled,
+    },
+  })
+}
+```
+
+### AI Response Validation
+
+**In Edge Function:**
+```typescript
+import { validateAIResponse } from '@/zod_validators/aiResponse.validators'
+
+// After parsing Gemini JSON response
+try {
+  const validatedResponse = validateAIResponse(parsedJSON)
+
+  // All fields validated:
+  // - description (10-500 chars)
+  // - meal_type (enum)
+  // - ingredients (1-50 items)
+  // - healthiness (enum)
+  // - confidence (0-1)
+  // - reasoning (all fields min 10 chars)
+  // - quality_assessment (complete structure)
+
+  return validatedResponse
+} catch (error) {
+  // Malformed response from Gemini
+  console.error('AI response validation failed:', error.message)
+  throw new Error('INVALID_AI_RESPONSE')
+}
+```
+
+**What It Catches:**
+- Missing required fields
+- Wrong data types (string instead of number)
+- Invalid enum values (e.g., meal_type = "brunch")
+- Out-of-range numbers (confidence > 1)
+- Empty or too-short text fields
+- Malformed nested objects
+
+### Environment Validation
+
+**At App Startup:**
+```typescript
+import { validateEnv } from '@/zod_validators/env.validators'
+
+// In app/_layout.tsx or lib/supabase.ts
+try {
+  const env = validateEnv()
+  // App will only start if all env vars are valid
+} catch (error) {
+  console.error('❌ Environment validation failed:', error.message)
+  // Shows which env vars are missing or invalid
+  throw error
+}
+```
+
+**Validates:**
+- `EXPO_PUBLIC_SUPABASE_URL` must be valid URL
+- `EXPO_PUBLIC_SUPABASE_ANON_KEY` must be present
+- `EXPO_PUBLIC_POSTHOG_API_KEY` must be present
+- `EXPO_PUBLIC_POSTHOG_HOST` must be valid URL
+
+### Error Handling Integration
+
+**Zod Errors → AppError:**
+```typescript
+import { handleValidationError, isValidationError } from '@/lib/errors'
+
+try {
+  const result = schema.parse(data)
+} catch (error) {
+  if (isValidationError(error)) {
+    const appError = handleValidationError(error, 'context')
+
+    // AppError fields:
+    // - code: 'VALIDATION_ERROR'
+    // - userMessage: "email: Please enter a valid email address"
+    // - severity: 'warning'
+    // - retryable: false
+    // - context: { field, validationErrors, context }
+
+    // Display to user via ErrorDisplay
+    setError(appError)
+  }
+}
+```
+
+**PostHog Tracking:**
+```typescript
+posthog.capture('validation_error', {
+  error_code: 'VALIDATION_ERROR',
+  field: 'email',
+  validation_message: 'Please enter a valid email address',
+  context: 'sign_up',
+  error_count: 1,
+})
+```
+
+### Best Practices
+
+**1. Use safeParse() for User Input:**
+```typescript
+// ✅ Good - graceful error handling
+const result = schema.safeParse(userInput)
+if (!result.success) {
+  handleValidationError(result.error)
+  return
+}
+
+// ❌ Bad - throws exception
+const validated = schema.parse(userInput)
+```
+
+**2. Use parse() for Internal Data:**
+```typescript
+// ✅ Good - fail fast on internal issues
+const validated = aiResponseSchema.parse(geminiResponse)
+```
+
+**3. Validate Before Database Writes:**
+```typescript
+// ✅ Good - validate before saving
+const result = completeOnboardingSchema.safeParse(data)
+if (result.success) {
+  await supabase.from('profiles').update(result.data)
+}
+
+// ❌ Bad - save unvalidated data
+await supabase.from('profiles').update(data)
+```
+
+**4. Show Specific Field Errors:**
+```typescript
+// ✅ Good - show which field has error
+const appError = handleValidationError(zodError, 'sign_up')
+// userMessage: "email: Please enter a valid email address"
+
+// ❌ Bad - generic message
+setError({ message: 'Validation failed' })
+```
+
+---
+
 ## Common Patterns & Examples
 
 ### Sign In Screen with Error Handling

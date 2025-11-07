@@ -609,25 +609,31 @@ See `/docs/Multiple Images Support - Breakdown.md` for detailed flows.
 
 **Production-ready authentication with comprehensive error handling:**
 
-- **AuthContext** (`contexts/AuthContext.tsx`) - React Context for auth state
+- **Auth Store** (`stores/authStore.ts`) - Zustand store for auth state with persistence
 - **Auth Utilities** (`lib/auth.ts`) - signUp, signIn, signOut, getSession, getCurrentUser
 - **Type-Safe Client** (`lib/supabase.ts`) - Supabase client with full Database types
 - **Error Handling** - All auth errors converted to user-friendly messages
-- **Session Persistence** - AsyncStorage with auto-refresh
+- **Session Persistence** - AsyncStorage with auto-refresh via Zustand persist middleware
 
 **Auth State:**
 ```typescript
-const { user, session, loading, error, signOut, clearError } = useAuth()
+const user = useAuthStore((state) => state.user)
+const session = useAuthStore((state) => state.session)
+const loading = useAuthStore((state) => state.loading)
+const error = useAuthStore((state) => state.error)
+const signIn = useAuthStore((state) => state.signIn)
+const signOut = useAuthStore((state) => state.signOut)
+const clearError = useAuthStore((state) => state.clearError)
 ```
 
 ### Auth Flow
 
-1. **Sign Up/Sign In** - Supabase Auth (email/password)
-2. **Session Management** - AuthContext manages session state
-3. **Persistence** - AsyncStorage stores session across app restarts
+1. **Sign Up/Sign In** - Supabase Auth (email/password) with Zod validation
+2. **Session Management** - Zustand authStore manages session state
+3. **Persistence** - AsyncStorage stores session across app restarts (Zustand persist)
 4. **Auto-Refresh** - Supabase automatically refreshes expired tokens
 5. **Error Handling** - Errors displayed via `ErrorDisplay` component
-6. **Type Safety** - Full TypeScript types from database schema
+6. **Type Safety** - Full TypeScript types + runtime Zod validation
 
 ### Trial Logic
 
@@ -721,15 +727,18 @@ import { ErrorDisplay } from '@/components/ErrorDisplay'
 
 **Real-time connectivity awareness:**
 
-**NetworkContext** (`contexts/NetworkContext.tsx`):
+**Network Store** (`stores/networkStore.ts`):
 ```typescript
-const { isOffline, isConnected, connectionType } = useNetwork()
+const isOffline = useNetworkStore((state) => state.isOffline)
+const isConnected = useNetworkStore((state) => state.isConnected)
+const connectionType = useNetworkStore((state) => state.connectionType)
 ```
 
 **Features:**
 - Real-time network state monitoring via `@react-native-community/netinfo`
 - PostHog event tracking for connectivity changes
 - Automatic integration with TanStack Query (pauses queries when offline)
+- Zustand store auto-initialized on app start
 
 **Network Status Indicator:**
 ```typescript
@@ -837,6 +846,463 @@ posthog.capture('mutation_error', {
 - Identify problematic error codes
 - Track retry success rates
 - Correlate errors with user cohorts
+
+---
+
+## 🗄️ State Management with Zustand
+
+### Architecture Overview
+
+**4 Zustand Stores for Client State:**
+
+1. **Auth Store** (`stores/authStore.ts`) - Authentication state
+2. **Network Store** (`stores/networkStore.ts`) - Network connectivity
+3. **UI Store** (`stores/uiStore.ts`) - UI preferences (theme, filters, sort)
+4. **Onboarding Store** (`stores/onboardingStore.ts`) - Onboarding progress
+
+**Zustand + TanStack Query Pattern:**
+- **Zustand** = Client state (auth, UI, onboarding)
+- **TanStack Query** = Server state (meals, profiles from Supabase)
+- **AsyncStorage** = Persistence for both
+
+### Auth Store
+
+**State:**
+```typescript
+interface AuthState {
+  user: User | null
+  session: Session | null
+  loading: boolean
+  error: AppError | null
+  initialized: boolean
+}
+```
+
+**Actions:**
+```typescript
+const signIn = useAuthStore((state) => state.signIn)
+const signUp = useAuthStore((state) => state.signUp)
+const signOut = useAuthStore((state) => state.signOut)
+const clearError = useAuthStore((state) => state.clearError)
+const initializeAuth = useAuthStore((state) => state.initializeAuth)
+```
+
+**Features:**
+- Persisted to AsyncStorage (user, session)
+- Auto-initialized on app start with `initializeAuth()`
+- Supabase auth state listener for real-time updates
+- Error handling integrated with `handleAuthError()`
+
+**Usage:**
+```typescript
+import { useAuthStore } from '@/stores/authStore'
+
+// Select specific state (optimal re-renders)
+const user = useAuthStore((state) => state.user)
+const loading = useAuthStore((state) => state.loading)
+
+// Actions
+const { signIn, signOut } = useAuthStore((state) => ({
+  signIn: state.signIn,
+  signOut: state.signOut,
+}))
+
+// Use in component
+await signIn('email@example.com', 'password')
+```
+
+### Network Store
+
+**State:**
+```typescript
+interface NetworkState {
+  isConnected: boolean
+  isInternetReachable: boolean | null
+  connectionType: string | null
+  isOffline: boolean
+  initialized: boolean
+}
+```
+
+**Features:**
+- Auto-initialized with NetInfo listener on app start
+- PostHog tracking for connectivity changes
+- No persistence needed (real-time state)
+
+**Usage:**
+```typescript
+const isOffline = useNetworkStore((state) => state.isOffline)
+const connectionType = useNetworkStore((state) => state.connectionType)
+```
+
+### UI Store
+
+**State:**
+```typescript
+interface UIState {
+  colorMode: 'light' | 'dark'
+  selectedHealthinessFilter: Healthiness | 'all'
+  selectedMealTypeFilter: MealType | 'all'
+  sortBy: 'recent' | 'healthiest' | 'least_healthy'
+}
+```
+
+**Actions:**
+```typescript
+const toggleColorMode = useUIStore((state) => state.toggleColorMode)
+const setHealthinessFilter = useUIStore((state) => state.setHealthinessFilter)
+const setMealTypeFilter = useUIStore((state) => state.setMealTypeFilter)
+const setSortBy = useUIStore((state) => state.setSortBy)
+const resetFilters = useUIStore((state) => state.resetFilters)
+```
+
+**Features:**
+- Fully persisted to AsyncStorage
+- Used in `app/_layout.tsx` for theme management
+- Used in history/insights screens for filters
+
+**Important Note on Filters:**
+- Healthiness and meal type filters use **existing meal data** (meals already have `healthiness` and `meal_type` fields)
+- No new data collection required - these are UI convenience features
+- Filter meals that have already been analyzed by AI
+- Sort options also use existing meal data
+
+**Usage:**
+```typescript
+const colorMode = useUIStore((state) => state.colorMode)
+const toggleColorMode = useUIStore((state) => state.toggleColorMode)
+
+<Fab onPress={toggleColorMode}>
+  <FabIcon as={colorMode === 'dark' ? MoonIcon : SunIcon} />
+</Fab>
+
+// Filter meals by healthiness
+const healthinessFilter = useUIStore((state) => state.selectedHealthinessFilter)
+const setHealthinessFilter = useUIStore((state) => state.setHealthinessFilter)
+
+<Button onPress={() => setHealthinessFilter('healthy')}>
+  Show Healthy Meals
+</Button>
+
+// Sort meals
+const sortBy = useUIStore((state) => state.sortBy)
+const setSortBy = useUIStore((state) => state.setSortBy)
+
+<Button onPress={() => setSortBy('healthiest')}>
+  Sort by Healthiest
+</Button>
+```
+
+### Onboarding Store
+
+**State:**
+```typescript
+interface OnboardingState {
+  completed: boolean
+  currentStep: OnboardingStep  // 'welcome' | 'goals' | 'notifications' | 'complete'
+  selectedGoals: HealthGoal[]   // Generic motivational goals (0-2 optional)
+  notificationsEnabled: boolean
+}
+
+// Health Goals (Generic Motivational - as documented)
+type HealthGoal =
+  | 'build_healthier_habits'    // 🥗 Build healthier eating habits
+  | 'understand_patterns'       // 📊 Understand my eating patterns
+  | 'stay_consistent'           // ✓ Stay consistent with journaling
+  | 'be_mindful'                // 🧘 Be more mindful about food
+  | 'track_visually'            // 📸 Track what I eat visually
+```
+
+**Actions:**
+```typescript
+const nextStep = useOnboardingStore((state) => state.nextStep)
+const previousStep = useOnboardingStore((state) => state.previousStep)
+const toggleGoal = useOnboardingStore((state) => state.toggleGoal)
+const setNotificationsEnabled = useOnboardingStore((state) => state.setNotificationsEnabled)
+const completeOnboarding = useOnboardingStore((state) => state.completeOnboarding)
+const resetOnboarding = useOnboardingStore((state) => state.resetOnboarding)
+```
+
+**Features:**
+- Fully persisted to AsyncStorage (resume mid-onboarding)
+- 4-step flow: welcome → goals → notifications → complete
+- Goals are optional (0-2 selections, not required)
+- Data saved progressively, batch saved to Supabase at end
+
+**Usage:**
+```typescript
+const currentStep = useOnboardingStore((state) => state.currentStep)
+const selectedGoals = useOnboardingStore((state) => state.selectedGoals)
+const toggleGoal = useOnboardingStore((state) => state.toggleGoal)
+
+<Checkbox
+  checked={selectedGoals.includes('build_healthier_habits')}
+  onPress={() => toggleGoal('build_healthier_habits')}
+>
+  🥗 Build healthier eating habits
+</Checkbox>
+
+// Complete onboarding with validation (goals are optional 0-2)
+const result = completeOnboardingSchema.safeParse({
+  selectedGoals,
+  notificationsEnabled,
+})
+
+if (result.success) {
+  await saveToSupabase(result.data)
+  completeOnboarding()
+}
+```
+
+### Zustand Best Practices
+
+**1. Selector Pattern (Optimal Re-renders):**
+```typescript
+// ✅ Good - only re-renders when user changes
+const user = useAuthStore((state) => state.user)
+
+// ❌ Bad - re-renders on any state change
+const { user } = useAuthStore()
+```
+
+**2. Actions with Error Handling:**
+```typescript
+// All store actions should handle errors
+signIn: async (email: string, password: string) => {
+  try {
+    set({ loading: true, error: null })
+    const { user, session } = await authSignIn(email, password)
+    set({ user, session, loading: false })
+  } catch (error) {
+    const appError = handleAuthError(error, 'sign_in')
+    set({ error: appError, loading: false })
+    throw appError
+  }
+}
+```
+
+**3. Persist Middleware:**
+```typescript
+export const useUIStore = create<UIStore>()(
+  persist(
+    (set, get) => ({ /* store implementation */ }),
+    {
+      name: 'ui-storage',
+      storage: createJSONStorage(() => AsyncStorage),
+    }
+  )
+)
+```
+
+---
+
+## ✅ Runtime Validation with Zod
+
+### Architecture Overview
+
+**Validation Strategy:**
+- **TypeScript** = Compile-time type checking (disappears at runtime)
+- **Zod** = Runtime validation (actual JS validation code)
+
+**Use Cases:**
+1. **Form Validation** - Sign up, sign in, onboarding, settings
+2. **AI Response Validation** - Catch malformed Gemini API responses
+3. **Environment Validation** - Fail fast on misconfigured env vars
+4. **Database Write Validation** - Optional, lower priority
+
+### Folder Structure
+
+```
+zod_validators/
+├── env.validators.ts         # Environment variables
+├── auth.validators.ts        # Auth forms (sign up, sign in)
+├── onboarding.validators.ts  # Onboarding steps
+└── aiResponse.validators.ts  # Gemini AI responses
+```
+
+### Auth Validators
+
+**Sign In:**
+```typescript
+import { signInSchema } from '@/zod_validators/auth.validators'
+
+const result = signInSchema.safeParse({ email, password })
+if (!result.success) {
+  // Show validation errors
+  const error = handleValidationError(result.error, 'sign_in')
+  return
+}
+
+// Proceed with sign in
+await signIn(result.data.email, result.data.password)
+```
+
+**Sign Up:**
+```typescript
+import { signUpSchema } from '@/zod_validators/auth.validators'
+
+const result = signUpSchema.safeParse({
+  email,
+  password,
+  confirmPassword,
+  fullName,
+})
+
+if (!result.success) {
+  const error = handleValidationError(result.error, 'sign_up')
+  return
+}
+
+// Password requirements enforced by schema:
+// - At least 8 characters
+// - One uppercase letter
+// - One lowercase letter
+// - One number
+```
+
+### Onboarding Validators
+
+**Goals Step (0-2 Optional):**
+```typescript
+import { goalsStepSchema } from '@/zod_validators/onboarding.validators'
+
+const result = goalsStepSchema.safeParse({ selectedGoals })
+if (!result.success) {
+  // "Please select no more than 2 goals"
+  // Note: Goals are optional (0-2), so no minimum required
+}
+
+// Example goals:
+// - build_healthier_habits
+// - understand_patterns
+// - stay_consistent
+// - be_mindful
+// - track_visually
+```
+
+**Complete Onboarding:**
+```typescript
+import { completeOnboardingSchema } from '@/zod_validators/onboarding.validators'
+
+// Validate all onboarding data before saving to Supabase
+// Goals are optional (0-2), notifications required
+const result = completeOnboardingSchema.safeParse({
+  selectedGoals,        // Optional array (0-2 generic motivational goals)
+  notificationsEnabled, // Required boolean
+})
+
+if (result.success) {
+  await saveToSupabase(result.data)
+}
+```
+
+### AI Response Validator
+
+**Validate Gemini API Response:**
+```typescript
+import { validateAIResponse } from '@/zod_validators/aiResponse.validators'
+
+// In Edge Function after parsing Gemini JSON
+try {
+  const validatedResponse = validateAIResponse(parsedJSON)
+  // Safe to use - all required fields present and valid
+  return validatedResponse
+} catch (error) {
+  // Malformed response - missing fields, invalid types, etc.
+  console.error('AI response validation failed:', error.message)
+  throw new Error('Invalid AI response structure')
+}
+```
+
+**Schema validates:**
+- `description` (10-500 characters)
+- `meal_type` (enum: breakfast, lunch, dinner, snack)
+- `ingredients` (array of strings, 1-50 items)
+- `cuisine` (string or null)
+- `healthiness` (enum: very-healthy → very-indulgent)
+- `confidence` (number 0-1)
+- `reasoning` (all fields min 10 chars)
+- `quality_assessment` (is_food, image_quality, issues, suggestions)
+
+### Environment Validator
+
+**Validate at App Startup:**
+```typescript
+import { validateEnv } from '@/zod_validators/env.validators'
+
+// In app/_layout.tsx or before Supabase client initialization
+try {
+  const env = validateEnv()
+  // All required env vars present and valid
+} catch (error) {
+  // Missing or invalid env vars - app will not start
+  console.error(error.message)
+  throw error
+}
+```
+
+**Validates:**
+- `EXPO_PUBLIC_SUPABASE_URL` (must be valid URL)
+- `EXPO_PUBLIC_SUPABASE_ANON_KEY` (required)
+- `EXPO_PUBLIC_POSTHOG_API_KEY` (required)
+- `EXPO_PUBLIC_POSTHOG_HOST` (must be valid URL)
+
+### Error Handling for Zod
+
+**handleValidationError** (`lib/errors.ts`):
+```typescript
+import { handleValidationError, isValidationError } from '@/lib/errors'
+
+try {
+  const result = signUpSchema.parse(formData)
+} catch (error) {
+  if (isValidationError(error)) {
+    const appError = handleValidationError(error, 'sign_up')
+    // appError.userMessage = "email: Please enter a valid email address"
+    // appError.severity = 'warning'
+    // appError.retryable = false
+  }
+}
+```
+
+**Features:**
+- Converts Zod errors to AppError format
+- Shows first validation error to user
+- Logs all errors to PostHog
+- Sets `retryable: false` (requires user action)
+- Severity: `warning` (user input issue, not system error)
+
+### Zod Best Practices
+
+**1. Use safeParse() for User Input:**
+```typescript
+// ✅ Good - graceful error handling
+const result = schema.safeParse(userInput)
+if (!result.success) {
+  handleValidationError(result.error)
+  return
+}
+
+// ❌ Bad - throws exception
+const validated = schema.parse(userInput)
+```
+
+**2. Use parse() for Internal Validation:**
+```typescript
+// ✅ Good - fail fast on internal data issues
+const validated = aiResponseSchema.parse(geminiResponse)
+```
+
+**3. Refine for Cross-Field Validation:**
+```typescript
+const signUpSchema = z.object({
+  password: z.string(),
+  confirmPassword: z.string(),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ['confirmPassword'],
+})
+```
 
 ---
 

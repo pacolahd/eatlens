@@ -1,10 +1,10 @@
 import React from 'react'
 import { Alert, AlertText, AlertIcon } from '@/components/ui/alert'
 import { Icon } from '@/components/ui/icon'
-import { useNetwork } from '@/contexts/NetworkContext'
+import { useNetworkStore } from '@/stores/networkStore'
 
 export function NetworkStatusBar() {
-  const { isOffline } = useNetwork()
+  const isOffline = useNetworkStore((state) => state.isOffline)
 
   if (!isOffline) return null
 
