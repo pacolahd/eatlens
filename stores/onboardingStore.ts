@@ -15,11 +15,20 @@ export type HealthGoal =
   | 'be_mindful'                // 🧘 Be more mindful about food
   | 'track_visually'            // 📸 Track what I eat visually
 
+export interface NotificationTime {
+  time: string // HH:mm format (e.g., "08:00")
+  label: string // e.g., "Breakfast Reminder"
+}
+
 interface OnboardingState {
   completed: boolean
   currentStep: OnboardingStep
   selectedGoals: HealthGoal[]
   notificationsEnabled: boolean
+  notificationFrequency: number // 1-5 reminders per day
+  notificationTimes: NotificationTime[]
+  pushToken: string | null
+  deviceType: 'ios' | 'android' | null
 }
 
 interface OnboardingActions {
@@ -29,6 +38,10 @@ interface OnboardingActions {
   setGoals: (goals: HealthGoal[]) => void
   toggleGoal: (goal: HealthGoal) => void
   setNotificationsEnabled: (enabled: boolean) => void
+  setNotificationFrequency: (frequency: number) => void
+  setNotificationTimes: (times: NotificationTime[]) => void
+  setPushToken: (token: string | null) => void
+  setDeviceType: (deviceType: 'ios' | 'android' | null) => void
   completeOnboarding: () => void
   resetOnboarding: () => void
 }
@@ -47,6 +60,10 @@ const initialState: OnboardingState = {
   currentStep: 'welcome',
   selectedGoals: [],
   notificationsEnabled: false,
+  notificationFrequency: 3, // Default to 3 reminders per day
+  notificationTimes: [],
+  pushToken: null,
+  deviceType: null,
 }
 
 export const useOnboardingStore = create<OnboardingStore>()(
@@ -86,6 +103,22 @@ export const useOnboardingStore = create<OnboardingStore>()(
 
       setNotificationsEnabled: (enabled: boolean) => {
         set({ notificationsEnabled: enabled })
+      },
+
+      setNotificationFrequency: (frequency: number) => {
+        set({ notificationFrequency: frequency })
+      },
+
+      setNotificationTimes: (times: NotificationTime[]) => {
+        set({ notificationTimes: times })
+      },
+
+      setPushToken: (token: string | null) => {
+        set({ pushToken: token })
+      },
+
+      setDeviceType: (deviceType: 'ios' | 'android' | null) => {
+        set({ deviceType })
       },
 
       completeOnboarding: () => {
