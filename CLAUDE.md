@@ -605,25 +605,238 @@ See `/docs/Multiple Images Support - Breakdown.md` for detailed flows.
 
 ## 🔐 Authentication & Trial System
 
+### Auth Architecture
+
+**Production-ready authentication with comprehensive error handling:**
+
+- **AuthContext** (`contexts/AuthContext.tsx`) - React Context for auth state
+- **Auth Utilities** (`lib/auth.ts`) - signUp, signIn, signOut, getSession, getCurrentUser
+- **Type-Safe Client** (`lib/supabase.ts`) - Supabase client with full Database types
+- **Error Handling** - All auth errors converted to user-friendly messages
+- **Session Persistence** - AsyncStorage with auto-refresh
+
+**Auth State:**
+```typescript
+const { user, session, loading, error, signOut, clearError } = useAuth()
+```
+
 ### Auth Flow
-- Supabase Auth for signup/login
-- Session stored in Zustand (persisted to AsyncStorage)
-- Trial starts on first meal log
-- `trial_start_date` in `profiles` table
+
+1. **Sign Up/Sign In** - Supabase Auth (email/password)
+2. **Session Management** - AuthContext manages session state
+3. **Persistence** - AsyncStorage stores session across app restarts
+4. **Auto-Refresh** - Supabase automatically refreshes expired tokens
+5. **Error Handling** - Errors displayed via `ErrorDisplay` component
+6. **Type Safety** - Full TypeScript types from database schema
 
 ### Trial Logic
-- 7 days free, 5 AI analyses per day
-- Daily reset at midnight (pg_cron job)
+
+- 7 days free trial, 5 AI analyses per day
+- Trial starts on account creation (`trial_start_date` in profiles)
+- Daily reset at midnight (pg_cron job calls `reset_daily_counters()`)
 - In-app banner when 2 days remaining
 - Email reminders Days 5, 6, 7 (via Resend)
 - Trial expires → block AI analysis, prompt upgrade
+- Database function `can_user_use_ai()` enforces limits
 
 ### Premium Upgrade
-- RevenueCat for subscriptions
-- $4.99/month
-- Unlimited AI analyses
+
+- RevenueCat for subscription management
+- $4.99/month unlimited AI analyses
 - Update `is_premium` flag in database
-- Remove trial banner immediately (Supabase Realtime)
+- Remove trial banner immediately (realtime subscription)
+- PostHog tracks conversion events
+
+### Type Safety
+
+**Generated Types** (`lib/database.types.ts`):
+```typescript
+// Regenerate after schema changes
+npm run types:generate
+```
+
+**Typed Supabase Client:**
+```typescript
+import { supabase } from '@/lib/supabase'
+// Full type inference for all queries
+const { data } = await supabase.from('profiles').select('*')
+// data is typed as Profile[]
+```
+
+**Domain Types** (`types/index.ts`):
+- Profile, Meal, AICorrection, ExpoPushToken, NotificationLog
+- AppError, AuthResponse, ErrorSeverity
+- MealType, Healthiness, NotificationType
+
+See `/docs/Authentication & Error Handling Guide.md` for complete implementation patterns.
+
+---
+
+## 🔧 Error Handling & Network Architecture
+
+### Error Handling System
+
+**Comprehensive error handling with user-friendly messages:**
+
+**Error Flow:**
+```
+Supabase Error → handleAuthError/handleSupabaseError → AppError → ErrorDisplay → Toast
+```
+
+**AppError Type:**
+```typescript
+interface AppError {
+  code: string              // Machine-readable error code
+  message: string           // Technical error message
+  userMessage: string       // User-friendly message
+  severity: 'info' | 'warning' | 'error' | 'fatal'
+  retryable: boolean        // Can user retry?
+  context?: Record<string, unknown>
+  originalError?: Error
+  timestamp: Date
+}
+```
+
+**Error Utilities** (`lib/errors.ts`):
+- `handleAuthError()` - Maps 30+ Supabase auth error codes to user messages
+- `handleNetworkError()` - Handles network/timeout errors
+- `handleSupabaseError()` - Generic handler for all Supabase operations
+- `logError()` - Logs errors to PostHog for monitoring
+
+**Error Messages Map:**
+- `invalid_credentials` → "Incorrect email or password"
+- `user_already_exists` → "An account with this email already exists"
+- `NETWORK_OFFLINE` → "No internet connection. Please check your network"
+- `over_request_rate_limit` → "Too many attempts. Please wait a moment"
+- And 25+ more...
+
+**Error Display:**
+```typescript
+import { ErrorDisplay } from '@/components/ErrorDisplay'
+
+<ErrorDisplay error={error} onDismiss={clearError} />
+```
+
+### Network Monitoring
+
+**Real-time connectivity awareness:**
+
+**NetworkContext** (`contexts/NetworkContext.tsx`):
+```typescript
+const { isOffline, isConnected, connectionType } = useNetwork()
+```
+
+**Features:**
+- Real-time network state monitoring via `@react-native-community/netinfo`
+- PostHog event tracking for connectivity changes
+- Automatic integration with TanStack Query (pauses queries when offline)
+
+**Network Status Indicator:**
+```typescript
+import { NetworkStatusBar } from '@/components/NetworkStatusBar'
+
+<NetworkStatusBar />  // Shows warning banner when offline
+```
+
+**Network-Aware Operations:**
+```typescript
+import { withNetworkCheck } from '@/lib/supabase-client'
+
+await withNetworkCheck(
+  () => supabase.from('profiles').select('*'),
+  'This action requires an internet connection'
+)
+```
+
+### Retry Logic with TanStack Query
+
+**Query Client Configuration** (`lib/query-client.ts`):
+
+**Exponential Backoff:**
+- Attempt 1: 1 second delay
+- Attempt 2: 2 seconds delay
+- Attempt 3: 4 seconds delay
+- Max 3 retries for network/server errors
+
+**Retry Strategy:**
+- ✅ Retry: Network errors, 500+ server errors
+- ❌ Don't Retry: Auth errors, 400-499 client errors
+- ⏱️ Timeout: 30 seconds max delay
+
+**Cache Management:**
+- Stale time: 5 minutes (data considered fresh)
+- GC time: 10 minutes (cache cleanup)
+- Refetch on reconnect: Enabled
+- Network mode: Online only (no offline fetching)
+
+**Example Query Hook:**
+```typescript
+import { useQuery } from '@tanstack/react-query'
+import { handleSupabaseError } from '@/lib/errors'
+
+export function useProfile(userId: string | null) {
+  return useQuery({
+    queryKey: ['profile', userId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single()
+
+      if (error) throw handleSupabaseError(error, 'fetch_profile')
+      return data  // Fully typed as Profile
+    },
+    enabled: !!userId,
+  })
+}
+```
+
+### UI Components
+
+**ErrorDisplay** (`components/ErrorDisplay.tsx`):
+- Toast-based error notifications
+- Auto-dismiss after 5 seconds (except fatal errors)
+- Shows retry hint for retryable errors
+- Severity-based styling (info, warning, error)
+
+**LoadingOverlay** (`components/LoadingOverlay.tsx`):
+- Centered spinner with custom message
+- Consistent loading state across app
+- Blocks interaction during loading
+
+**NetworkStatusBar** (`components/NetworkStatusBar.tsx`):
+- Warning banner when offline
+- Auto-hides when online
+- Uses Gluestack Alert component
+
+### PostHog Error Tracking
+
+**All errors automatically tracked:**
+```typescript
+posthog.capture('auth_error', {
+  error_code: 'invalid_credentials',
+  status_code: 401,
+  retryable: false,
+  severity: 'warning'
+})
+
+posthog.capture('network_error', {
+  error_code: 'NETWORK_TIMEOUT',
+  error_message: 'Request timed out'
+})
+
+posthog.capture('mutation_error', {
+  error_code: 'SUPABASE_ERROR',
+  operation: 'update_profile'
+})
+```
+
+**Benefits:**
+- Monitor error rates in real-time
+- Identify problematic error codes
+- Track retry success rates
+- Correlate errors with user cohorts
 
 ---
 
@@ -641,6 +854,12 @@ See `/docs/Multiple Images Support - Breakdown.md` for detailed flows.
 
 ### Testing
 - `npm test` - Run Jest tests
+
+### Type Generation
+- `npm run types:generate` - Regenerate database types from Supabase
+  - **Run this after** any database schema changes (new tables, columns, etc.)
+  - Outputs to `lib/database.types.ts`
+  - Requires Supabase MCP or CLI configured
 
 ---
 
@@ -665,10 +884,68 @@ Add to both `tailwind.config.js` AND corresponding CSS variables in `global.css`
 
 ## 🧪 TypeScript
 
-- Strict mode enabled
-- Expo Router generates typed routes in `.expo/types/`
-- Path aliases: `@/components`, `@/services`, etc.
-- Generate Supabase types: `mcp__supabase__generate_typescript_types`
+### Configuration
+- **Strict mode enabled** - Full type safety enforced
+- **Path aliases**: `@/` maps to root directory
+- **Expo Router** generates typed routes in `.expo/types/`
+
+### Database Types
+
+**Generated from Supabase Schema:**
+```bash
+npm run types:generate
+# or
+mcp__supabase__generate_typescript_types
+```
+
+**File Structure:**
+```
+lib/
+├── database.types.ts      # Generated: Database, Tables, Enums
+└── supabase.ts            # Typed client: createClient<Database>()
+
+types/
+└── index.ts               # Domain types: Profile, Meal, AppError, etc.
+```
+
+**Type Inference:**
+```typescript
+// Supabase queries are fully typed
+const { data } = await supabase
+  .from('profiles')
+  .select('*')
+  .eq('id', userId)
+  .single()
+// data is typed as Profile
+
+// Domain types
+import type { Profile, Meal, AppError } from '@/types'
+```
+
+### Error Types
+
+**AppError Structure:**
+```typescript
+interface AppError {
+  code: string              // 'invalid_credentials', 'NETWORK_OFFLINE', etc.
+  message: string           // Technical message
+  userMessage: string       // User-friendly message
+  severity: ErrorSeverity   // 'info' | 'warning' | 'error' | 'fatal'
+  retryable: boolean
+  context?: Record<string, unknown>
+  originalError?: Error
+  timestamp: Date
+}
+```
+
+### When to Regenerate Types
+
+**Run `npm run types:generate` after:**
+- Adding/removing database tables
+- Adding/removing columns
+- Changing column types
+- Adding/removing database functions
+- Modifying RLS policies (if they affect return types)
 
 ---
 
@@ -761,6 +1038,171 @@ For implementation details, see `/docs`:
 - **tailwind.config.js**: Custom color scales, dark mode
 - **app.json**: Expo Router, New Architecture enabled, typed routes
 - **tsconfig.json**: Strict mode, path aliases
+
+---
+
+## 🔍 Quick Reference
+
+### Authentication
+
+**Use Auth Hook:**
+```typescript
+import { useAuth } from '@/contexts/AuthContext'
+
+const { user, session, loading, error, signOut, clearError } = useAuth()
+```
+
+**Sign Up/Sign In:**
+```typescript
+import { signUp, signIn } from '@/lib/auth'
+
+const { user, error } = await signIn(email, password)
+if (error) {
+  // Handle error with ErrorDisplay
+}
+```
+
+**Display Auth Errors:**
+```typescript
+import { ErrorDisplay } from '@/components/ErrorDisplay'
+
+<ErrorDisplay error={error} onDismiss={clearError} />
+```
+
+### Network Status
+
+**Check Connectivity:**
+```typescript
+import { useNetwork } from '@/contexts/NetworkContext'
+
+const { isOffline, isConnected, connectionType } = useNetwork()
+
+if (isOffline) {
+  // Show offline message
+}
+```
+
+**Show Offline Indicator:**
+```typescript
+import { NetworkStatusBar } from '@/components/NetworkStatusBar'
+
+<NetworkStatusBar />  // Auto-hides when online
+```
+
+### Data Fetching
+
+**Create Query Hook:**
+```typescript
+import { useQuery } from '@tanstack/react-query'
+import { supabase } from '@/lib/supabase'
+import { handleSupabaseError } from '@/lib/errors'
+
+export function useProfile(userId: string | null) {
+  return useQuery({
+    queryKey: ['profile', userId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single()
+
+      if (error) throw handleSupabaseError(error, 'fetch_profile')
+      return data  // Fully typed as Profile
+    },
+    enabled: !!userId,
+  })
+}
+```
+
+**Use Query in Component:**
+```typescript
+const { data: profile, isLoading, error } = useProfile(user?.id)
+
+if (isLoading) return <LoadingOverlay message="Loading profile..." />
+if (error) return <ErrorDisplay error={error} />
+// Use profile data
+```
+
+### Loading States
+
+**Show Loading Overlay:**
+```typescript
+import { LoadingOverlay } from '@/components/LoadingOverlay'
+
+if (loading) {
+  return <LoadingOverlay message="Signing you in..." />
+}
+```
+
+### Type Generation
+
+**Regenerate Database Types:**
+```bash
+npm run types:generate
+```
+
+**When to Run:**
+- After adding/removing tables
+- After modifying columns
+- After schema migrations
+
+### Error Handling
+
+**Handle Errors Gracefully:**
+```typescript
+import { handleAuthError, handleSupabaseError } from '@/lib/errors'
+
+try {
+  const { error } = await supabase.auth.signIn({ email, password })
+  if (error) {
+    const appError = handleAuthError(error)
+    setError(appError)  // Display with ErrorDisplay
+  }
+} catch (err) {
+  const appError = handleSupabaseError(err, 'sign_in')
+  setError(appError)
+}
+```
+
+### Network-Aware Operations
+
+**Check Network Before Action:**
+```typescript
+import { withNetworkCheck } from '@/lib/supabase-client'
+
+await withNetworkCheck(
+  () => supabase.from('meals').insert(meal),
+  'Cannot save meal while offline'
+)
+```
+
+### File Structure Reference
+
+```
+lib/
+├── database.types.ts      # Generated Supabase types
+├── supabase.ts            # Typed Supabase client
+├── auth.ts                # Auth utilities
+├── errors.ts              # Error handling
+├── query-client.ts        # TanStack Query config
+└── supabase-client.ts     # Network wrapper
+
+types/
+└── index.ts               # Domain types
+
+contexts/
+├── AuthContext.tsx        # Auth state
+└── NetworkContext.tsx     # Network state
+
+components/
+├── ErrorDisplay.tsx       # Error toasts
+├── LoadingOverlay.tsx     # Loading states
+└── NetworkStatusBar.tsx   # Offline indicator
+
+hooks/
+└── useProfile.ts          # Example query hook
+```
 
 ---
 

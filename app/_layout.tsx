@@ -16,6 +16,10 @@ import { Fab, FabIcon } from '@/components/ui/fab';
 import { MoonIcon, SunIcon } from '@/components/ui/icon';
 import { PostHogProvider } from 'posthog-react-native';
 import { posthog } from '@/lib/posthog';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '@/lib/query-client';
+import { NetworkProvider } from '@/contexts/NetworkContext';
+import { AuthProvider } from '@/contexts/AuthContext';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -50,22 +54,28 @@ function RootLayoutNav() {
 
   return (
     <PostHogProvider client={posthog}>
-      <GluestackUIProvider mode={colorMode}>
-        <ThemeProvider value={colorMode === 'dark' ? DarkTheme : DefaultTheme}>
-          <Slot />
-          {pathname === '/' && (
-            <Fab
-              onPress={() =>
-                setColorMode(colorMode === 'dark' ? 'light' : 'dark')
-              }
-              className="m-6"
-              size="lg"
-            >
-              <FabIcon as={colorMode === 'dark' ? MoonIcon : SunIcon} />
-            </Fab>
-          )}
-        </ThemeProvider>
-      </GluestackUIProvider>
+      <QueryClientProvider client={queryClient}>
+        <NetworkProvider>
+          <AuthProvider>
+            <GluestackUIProvider mode={colorMode}>
+              <ThemeProvider value={colorMode === 'dark' ? DarkTheme : DefaultTheme}>
+                <Slot />
+                {pathname === '/' && (
+                  <Fab
+                    onPress={() =>
+                      setColorMode(colorMode === 'dark' ? 'light' : 'dark')
+                    }
+                    className="m-6"
+                    size="lg"
+                  >
+                    <FabIcon as={colorMode === 'dark' ? MoonIcon : SunIcon} />
+                  </Fab>
+                )}
+              </ThemeProvider>
+            </GluestackUIProvider>
+          </AuthProvider>
+        </NetworkProvider>
+      </QueryClientProvider>
     </PostHogProvider>
   );
 }

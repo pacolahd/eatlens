@@ -9,7 +9,8 @@
     "web": "expo start --web",
     "build": "expo export --platform web --output-dir dist",
     "build:preview": "expo export --platform web --output-dir dist",
-    "test": "jest --watchAll"
+    "test": "jest --watchAll",
+    "types:generate": "npx supabase gen types typescript --project-id mruuxqaxmrysiqpvxjwe > lib/database.types.ts"
   },
   "jest": {
     "preset": "jest-expo"
@@ -22,7 +23,11 @@
     "@gorhom/bottom-sheet": "5.0.0-alpha.11",
     "@legendapp/motion": "^2.4.0",
     "@react-aria/utils": "^3.29.0",
+    "@react-native-async-storage/async-storage": "^2.2.0",
+    "@react-native-community/netinfo": "^11.4.1",
     "@react-navigation/native": "^7.1.6",
+    "@supabase/supabase-js": "^2.80.0",
+    "@tanstack/react-query": "^5.90.7",
     "babel-plugin-module-resolver": "^5.0.2",
     "dom-helpers": "^5.2.1",
     "expo": "^54.0.22",
@@ -50,6 +55,7 @@
     "react-native-safe-area-context": "^5.6.1",
     "react-native-screens": "~4.16.0",
     "react-native-svg": "^15.12.1",
+    "react-native-url-polyfill": "^3.0.0",
     "react-native-web": "^0.21.0",
     "react-native-worklets": "^0.5.1",
     "react-stately": "^3.39.0",
