@@ -20,8 +20,8 @@ export const posthog = new PostHog(
     host: 'https://us.i.posthog.com',
 
     // Automatically capture app lifecycle events
-    // Note: This is the React Native SDK property name (different from Node.js SDK)
-    captureNativeAppLifecycleEvents: true,
+    // Note: v4+ uses captureAppLifecycleEvents (captureNativeAppLifecycleEvents was removed)
+    captureAppLifecycleEvents: true,
 
     // Note: Autocapture configuration (touch events, screen tracking) is set up
     // via posthog.initReactNativeNavigation() or PostHogProvider's autocapture prop,
