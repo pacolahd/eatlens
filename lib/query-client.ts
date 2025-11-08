@@ -2,6 +2,79 @@ import { QueryClient, onlineManager } from '@tanstack/react-query'
 import NetInfo from '@react-native-community/netinfo'
 import { posthog } from './posthog'
 
+/**
+ * Detect if an error is network-related
+ */
+function isNetworkError(error: any): boolean {
+  // Check for common network error indicators
+  if (error?.message && typeof error.message === 'string') {
+    const lowerMessage = error.message.toLowerCase()
+    return (
+      lowerMessage.includes('network') ||
+      lowerMessage.includes('timeout') ||
+      lowerMessage.includes('connection') ||
+      lowerMessage.includes('offline') ||
+      lowerMessage.includes('fetch failed') ||
+      lowerMessage.includes('failed to fetch')
+    )
+  }
+
+  // Check error codes
+  if (error?.code) {
+    return (
+      error.code === 'NETWORK_OFFLINE' ||
+      error.code === 'NETWORK_ERROR' ||
+      error.code === 'ETIMEDOUT' ||
+      error.code === 'ECONNREFUSED' ||
+      error.code === 'ENOTFOUND'
+    )
+  }
+
+  // Check for AbortError (from timeout)
+  if (error?.name === 'AbortError') {
+    return true
+  }
+
+  return false
+}
+
+/**
+ * Transform errors to be more user-friendly
+ */
+function transformError(error: any): Error {
+  // If already a user-friendly error, keep it
+  if (error?.userMessage) {
+    return error
+  }
+
+  // Network errors
+  if (isNetworkError(error)) {
+    const networkError = new Error('Please check your internet connection and try again.')
+    ;(networkError as any).originalError = error
+    ;(networkError as any).isNetwork = true
+    return networkError
+  }
+
+  // Timeout errors
+  if (error?.message?.includes('timeout') || error?.message?.includes('timed out')) {
+    const timeoutError = new Error('Request timed out. Please check your connection and try again.')
+    ;(timeoutError as any).originalError = error
+    ;(timeoutError as any).isTimeout = true
+    return timeoutError
+  }
+
+  // Auth errors
+  if (error?.code && error.code.includes('auth')) {
+    const authError = new Error('Authentication failed. Please sign in again.')
+    ;(authError as any).originalError = error
+    ;(authError as any).isAuth = true
+    return authError
+  }
+
+  // Generic error - keep original message
+  return error instanceof Error ? error : new Error(String(error))
+}
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -11,49 +84,72 @@ export const queryClient = new QueryClient({
         if (error.status && error.status >= 400 && error.status < 500) {
           return false
         }
-        
+
         // Don't retry on auth errors
         if (error.code && error.code.includes('auth')) {
           return false
         }
-        
+
+        // Don't retry if we're offline (TanStack Query detects this)
+        if (!onlineManager.isOnline()) {
+          return false
+        }
+
         // Retry up to 3 times for network/server errors
         return failureCount < 3
       },
-      
+
       // Exponential backoff: 1s, 2s, 4s
       retryDelay: (attemptIndex) => {
         return Math.min(1000 * 2 ** attemptIndex, 30000)
       },
-      
+
       // Stale time: 5 minutes
       staleTime: 5 * 60 * 1000,
-      
+
       // Cache time: 10 minutes
       gcTime: 10 * 60 * 1000,
-      
+
       // Refetch on window focus
       refetchOnWindowFocus: false,
-      
+
       // Refetch on reconnect
       refetchOnReconnect: true,
-      
+
       // Network mode: online only (don't fetch when offline)
       networkMode: 'online',
     },
     mutations: {
       // Retry mutations once
-      retry: 1,
-      
+      retry: (failureCount, error: any) => {
+        // Don't retry if we're offline
+        if (!onlineManager.isOnline()) {
+          return false
+        }
+
+        // Retry once for network errors
+        if (isNetworkError(error) && failureCount < 1) {
+          return true
+        }
+
+        return false
+      },
+
       // Network mode: online only
       networkMode: 'online',
-      
-      // Error handling
+
+      // Global error transformation and logging
       onError: (error: any) => {
+        const transformedError = transformError(error)
+
         posthog.capture('mutation_error', {
           error_code: error.code,
           error_message: error.message,
+          is_network: isNetworkError(error),
+          transformed_message: transformedError.message,
         })
+
+        console.error('Mutation error:', transformedError)
       },
     },
   },

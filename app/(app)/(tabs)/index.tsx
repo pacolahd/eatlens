@@ -5,15 +5,16 @@ import { VStack } from '@/components/ui/vstack'
 import { HStack } from '@/components/ui/hstack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
+import { Button, ButtonText } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Flame, Utensils } from 'lucide-react-native'
+import { Flame, Utensils, WifiOff, RefreshCcw } from 'lucide-react-native'
 import { useTodayMeals } from '@/hooks/useMeals'
 import { useDeleteMeal } from '@/hooks/useMealMutations'
 import { MealDetailModal } from '@/components/meal/MealDetailModal'
 import type { MealRecord } from '@/lib/api/meals'
 
 export default function TodayScreen() {
-  const { data: meals = [], isLoading, isRefetching, refetch } = useTodayMeals()
+  const { data: meals = [], isLoading, isRefetching, isError, error, refetch } = useTodayMeals()
   const deleteMealMutation = useDeleteMeal()
   const [detailModalVisible, setDetailModalVisible] = useState(false)
   const [selectedMeal, setSelectedMeal] = useState<MealRecord | null>(null)
@@ -64,6 +65,34 @@ export default function TodayScreen() {
     return (
       <Box className="flex-1 bg-background-0 items-center justify-center">
         <Spinner size="large" />
+      </Box>
+    )
+  }
+
+  if (isError) {
+    return (
+      <Box className="flex-1 bg-background-0 items-center justify-center px-6">
+        <VStack space="lg" className="items-center max-w-sm">
+          <WifiOff size={64} color="#ef4444" />
+          <VStack space="sm" className="items-center">
+            <Heading size="xl" className="text-typography-900 text-center">
+              Unable to Load Meals
+            </Heading>
+            <Text className="text-typography-700 text-center">
+              {error instanceof Error && error.message.toLowerCase().includes('network')
+                ? "Check your internet connection and try again"
+                : "Something went wrong. Please try again."}
+            </Text>
+          </VStack>
+          <Button
+            size="lg"
+            className="bg-primary-500 w-full"
+            onPress={() => refetch()}
+          >
+            <RefreshCcw size={20} color="#ffffff" />
+            <ButtonText>Try Again</ButtonText>
+          </Button>
+        </VStack>
       </Box>
     )
   }

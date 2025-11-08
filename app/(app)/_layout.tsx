@@ -7,6 +7,7 @@ import { CameraFAB } from '@/components/navigation/CameraFAB'
 import { CameraModal } from '@/components/camera/CameraModal'
 import { MealReviewModal, type EditedMealData } from '@/components/meal/MealReviewModal'
 import { NonFoodDetectedModal } from '@/components/meal/NonFoodDetectedModal'
+import { NetworkStatusBar } from '@/components/NetworkStatusBar'
 import { useAnalyzeMealImages, useSaveMeal } from '@/hooks/useCreateMeal'
 import { posthog } from '@/lib/posthog'
 import type { ImagePickerAsset } from 'expo-image-picker'
@@ -208,6 +209,7 @@ export default function AppLayout() {
 
   return (
     <View style={{ flex: 1 }}>
+      <NetworkStatusBar />
       <Tabs
         screenOptions={{
           headerShown: false,
