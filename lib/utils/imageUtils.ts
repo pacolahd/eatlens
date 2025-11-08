@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker'
 import * as ImageManipulator from 'expo-image-manipulator'
+import { Directory, File, Paths } from 'expo-file-system'
 import ExpoImageCropTool from 'expo-image-crop-tool'
 
 /**
@@ -205,5 +206,92 @@ export async function rotateImage(uri: string): Promise<string | null> {
   } catch (error) {
     console.error('Error rotating image:', error)
     return null
+  }
+}
+
+/**
+ * Copy images from temporary URIs to permanent storage
+ * This ensures images survive app restarts for offline mutations
+ *
+ * @returns New ImagePickerAsset[] with permanent URIs
+ */
+export async function copyImagesToPermanentStorage(
+  images: ImagePicker.ImagePickerAsset[]
+): Promise<ImagePicker.ImagePickerAsset[]> {
+  try {
+    // Create Directory instance for meal-images
+    const directory = new Directory(Paths.document, 'meal-images')
+
+    // Ensure directory exists
+    if (!directory.exists) {
+      await directory.create()
+    }
+
+    // Copy each image to permanent storage
+    const permanentImages = await Promise.all(
+      images.map(async (image, index) => {
+        try {
+          // Generate unique filename
+          const timestamp = Date.now()
+          const filename = `temp_${timestamp}_${index}.jpg`
+
+          // Create File instances for source and destination
+          const sourceFile = new File(image.uri)
+          const destFile = new File(directory.uri, filename)
+
+          // Copy file to permanent location
+          await sourceFile.copy(destFile)
+
+          // Return new asset with permanent URI
+          return {
+            ...image,
+            uri: destFile.uri,
+          }
+        } catch (error) {
+          console.error('Error copying image to permanent storage:', error)
+          // Fallback to original URI if copy fails
+          return image
+        }
+      })
+    )
+
+    return permanentImages
+  } catch (error) {
+    console.error('Error creating permanent storage directory:', error)
+    // Return original images if directory creation fails
+    return images
+  }
+}
+
+/**
+ * Cleanup permanently stored images after successful upload
+ *
+ * @param images Images with permanent URIs to delete
+ */
+export async function cleanupPermanentImages(
+  images: ImagePicker.ImagePickerAsset[]
+): Promise<void> {
+  try {
+    await Promise.all(
+      images.map(async (image) => {
+        try {
+          // Only delete if it's a permanent URI (in our meal-images directory)
+          if (image.uri.includes('meal-images/')) {
+            const file = new File(image.uri)
+
+            // Check if file exists before attempting to delete
+            if (file.exists) {
+              await file.delete()
+            }
+          }
+        } catch (error) {
+          console.error('Error deleting permanent image:', error)
+          // Don't throw - cleanup is best-effort
+        }
+      })
+    )
+  } catch (error) {
+    console.error('Error cleaning up permanent images:', error)
+    // Don't throw - cleanup failures shouldn't break the flow
   }
 }

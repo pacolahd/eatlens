@@ -7,15 +7,17 @@ import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { Button, ButtonText } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Flame, Utensils, WifiOff, RefreshCcw } from 'lucide-react-native'
+import { Flame, Utensils, WifiOff, RefreshCcw, AlertCircle } from 'lucide-react-native'
 import { useTodayMeals } from '@/hooks/useMeals'
 import { useDeleteMeal } from '@/hooks/useMealMutations'
 import { MealDetailModal } from '@/components/meal/MealDetailModal'
+import { useNetworkStore } from '@/stores/networkStore'
 import type { MealRecord } from '@/lib/api/meals'
 
 export default function TodayScreen() {
   const { data: meals = [], isLoading, isRefetching, isError, error, refetch } = useTodayMeals()
   const deleteMealMutation = useDeleteMeal()
+  const isOffline = useNetworkStore((state) => state.isOffline)
   const [detailModalVisible, setDetailModalVisible] = useState(false)
   const [selectedMeal, setSelectedMeal] = useState<MealRecord | null>(null)
 
@@ -61,7 +63,7 @@ export default function TodayScreen() {
     })
   }
 
-  if (isLoading) {
+  if (isLoading && meals.length === 0) {
     return (
       <Box className="flex-1 bg-background-0 items-center justify-center">
         <Spinner size="large" />
@@ -69,7 +71,8 @@ export default function TodayScreen() {
     )
   }
 
-  if (isError) {
+  // Only show error screen if there's no cached data to display
+  if (isError && meals.length === 0) {
     return (
       <Box className="flex-1 bg-background-0 items-center justify-center px-6">
         <VStack space="lg" className="items-center max-w-sm">
@@ -145,9 +148,20 @@ export default function TodayScreen() {
 
           {/* Today's Meals Section */}
           <VStack space="md">
-            <Heading size="xl" className="text-typography-900">
-              Today's Meals
-            </Heading>
+            <HStack className="items-center justify-between">
+              <Heading size="xl" className="text-typography-900">
+                Today's Meals
+              </Heading>
+              {/* Stale Data Indicator */}
+              {(isOffline || isError) && meals.length > 0 && (
+                <HStack space="xs" className="items-center bg-warning-100 px-3 py-1.5 rounded-full border border-warning-300">
+                  <AlertCircle size={14} color="#f59e0b" />
+                  <Text size="xs" className="text-warning-700 font-medium">
+                    {isOffline ? 'Cached' : 'Offline'}
+                  </Text>
+                </HStack>
+              )}
+            </HStack>
 
             {/* Empty State */}
             {mealsToday === 0 && (

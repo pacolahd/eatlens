@@ -13,6 +13,7 @@ import { posthog } from '@/lib/posthog'
 import type { ImagePickerAsset } from 'expo-image-picker'
 import type { MealType } from '@/components/camera/CameraModal'
 import type { AIAnalysisResult } from '@/lib/api/ai'
+import type { ManualMealNotes } from '@/types/queue'
 
 export default function AppLayout() {
   const colorMode = useUIStore((state) => state.colorMode)
@@ -39,14 +40,19 @@ export default function AppLayout() {
     setCameraModalVisible(false)
   }
 
-  const handleSubmitMeal = (images: ImagePickerAsset[], mealType: MealType | null) => {
+  const handleSubmitMeal = (
+    images: ImagePickerAsset[],
+    mealType: MealType | null,
+    manualNotes?: ManualMealNotes
+  ) => {
     // Store current state
     setCurrentImages(images)
     setCurrentMealTypeHint(mealType)
 
     // Run mutation: upload images + AI analysis
+    // TanStack Query handles offline queueing automatically!
     analyzeMeal.mutate(
-      { images, mealType },
+      { images, mealType, manualNotes },
       {
         onSuccess: ({ aiResult, uploadedData }) => {
           // Close camera modal
@@ -73,8 +79,34 @@ export default function AppLayout() {
           }
         },
         onError: (error) => {
-          Alert.alert('Error', error.message || 'Failed to analyze meal. Please try again.')
-          // Don't close camera modal on error - user can retry
+          // Check if mutation is paused (queued for retry)
+          const isPaused = analyzeMeal.isPaused
+
+          if (isPaused) {
+            // Mutation is queued - good state, will retry when online
+            Alert.alert(
+              'Queued for Upload',
+              'Your meal has been saved locally and will be uploaded when you reconnect to the internet.',
+              [
+                {
+                  text: 'OK',
+                  onPress: () => {
+                    setCameraModalVisible(false)
+                    // Reset state
+                    setCurrentImages([])
+                    setCurrentMealTypeHint(null)
+                  },
+                },
+              ]
+            )
+          } else {
+            // Actual error - not network related
+            Alert.alert(
+              'Error',
+              error.message || 'Failed to analyze meal. Please try again.'
+            )
+            // Don't close camera modal on error - user can retry
+          }
         },
       }
     )
@@ -260,7 +292,7 @@ export default function AppLayout() {
         onClose={handleCloseCamera}
         onSubmit={handleSubmitMeal}
         onSuccess={handleMealSuccess}
-        isLoading={analyzeMeal.isPending}
+        isLoading={analyzeMeal.isPending || analyzeMeal.isPaused}
       />
 
       {/* Meal Review Modal */}

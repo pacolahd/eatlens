@@ -1,6 +1,17 @@
 import { QueryClient, onlineManager } from '@tanstack/react-query'
 import NetInfo from '@react-native-community/netinfo'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
 import { posthog } from './posthog'
+
+/**
+ * Create AsyncStorage persister for offline-first mutations
+ * Persists paused mutations so they survive app restarts
+ */
+export const asyncStoragePersister = createAsyncStoragePersister({
+  storage: AsyncStorage,
+  throttleTime: 1000, // Throttle writes to storage (performance)
+})
 
 /**
  * Detect if an error is network-related
@@ -120,23 +131,16 @@ export const queryClient = new QueryClient({
       networkMode: 'online',
     },
     mutations: {
-      // Retry mutations once
-      retry: (failureCount, error: any) => {
-        // Don't retry if we're offline
-        if (!onlineManager.isOnline()) {
-          return false
-        }
+      // Network mode: offline-first (queue mutations when offline)
+      // Mutations will pause when offline and auto-resume when connection returns
+      networkMode: 'offlineFirst',
 
-        // Retry once for network errors
-        if (isNetworkError(error) && failureCount < 1) {
-          return true
-        }
+      // Disable automatic retries - let offline queue handle it
+      retry: false,
 
-        return false
-      },
-
-      // Network mode: online only
-      networkMode: 'online',
+      // Increase cache time so paused mutations persist longer
+      // This gives users time to come back online even after hours
+      gcTime: 1000 * 60 * 60 * 24, // 24 hours
 
       // Global error transformation and logging
       onError: (error: any) => {
@@ -149,7 +153,11 @@ export const queryClient = new QueryClient({
           transformed_message: transformedError.message,
         })
 
-        console.error('Mutation error:', transformedError)
+        // Only log non-network errors to console
+        // Network errors are expected when offline and handled by queue
+        if (!isNetworkError(error)) {
+          console.error('Mutation error:', transformedError)
+        }
       },
     },
   },

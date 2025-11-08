@@ -13,8 +13,8 @@ import { Slot } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { PostHogProvider } from 'posthog-react-native';
 import { posthog } from '@/lib/posthog';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { queryClient } from '@/lib/query-client';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { queryClient, asyncStoragePersister } from '@/lib/query-client';
 import { useUIStore } from '@/stores/uiStore';
 
 export {
@@ -48,13 +48,22 @@ function RootLayoutNav() {
 
   return (
     <PostHogProvider client={posthog}>
-      <QueryClientProvider client={queryClient}>
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={{ persister: asyncStoragePersister }}
+        onSuccess={() => {
+          // Resume paused mutations when app starts
+          queryClient.resumePausedMutations().then(() => {
+            queryClient.invalidateQueries()
+          })
+        }}
+      >
         <GluestackUIProvider mode={colorMode}>
           <ThemeProvider value={colorMode === 'dark' ? DarkTheme : DefaultTheme}>
             <Slot />
           </ThemeProvider>
         </GluestackUIProvider>
-      </QueryClientProvider>
+      </PersistQueryClientProvider>
     </PostHogProvider>
   );
 }

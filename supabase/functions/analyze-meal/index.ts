@@ -61,7 +61,7 @@ serve(async (req) => {
 
   try {
     // Get request body
-    const { image_paths, user_id, meal_id, meal_type_hint } = await req.json()
+    const { image_paths, user_id, meal_id, meal_type_hint, user_notes } = await req.json()
 
     // Validate inputs
     if (!image_paths || !Array.isArray(image_paths) || image_paths.length === 0) {
@@ -232,8 +232,8 @@ serve(async (req) => {
     // Build prompt based on number of images
     const isSingleImage = imageDataArray.length === 1
     const prompt = isSingleImage
-      ? buildSingleImagePrompt(meal_type_hint)
-      : buildMultiImagePrompt(imageDataArray.length, meal_type_hint)
+      ? buildSingleImagePrompt(meal_type_hint, user_notes)
+      : buildMultiImagePrompt(imageDataArray.length, meal_type_hint, user_notes)
 
     // Call Gemini API with timeout
     const timeoutMs = 30000 // 30 seconds
@@ -370,12 +370,28 @@ serve(async (req) => {
 })
 
 // Single image analysis prompt
-function buildSingleImagePrompt(mealTypeHint?: string): string {
+function buildSingleImagePrompt(mealTypeHint?: string, userNotes?: any): string {
   const hintText = mealTypeHint
     ? `\n\nNote: The user suggested this might be "${mealTypeHint}". Please verify and determine the actual meal type based on the image content and time context.`
     : ''
 
-  return `Analyze this food image and provide a comprehensive meal analysis.${hintText}
+  // Build user notes text if provided (offline flow)
+  let userNotesText = ''
+  if (userNotes && Object.keys(userNotes).length > 0) {
+    const notesParts = []
+    if (userNotes.name) notesParts.push(`Name: "${userNotes.name}"`)
+    if (userNotes.description) notesParts.push(`Description: "${userNotes.description}"`)
+    if (userNotes.ingredients && userNotes.ingredients.length > 0) {
+      notesParts.push(`Ingredients: ${userNotes.ingredients.join(', ')}`)
+    }
+    if (userNotes.notes) notesParts.push(`Additional notes: "${userNotes.notes}"`)
+
+    if (notesParts.length > 0) {
+      userNotesText = `\n\nUSER PROVIDED NOTES (validate against images):\n${notesParts.join('\n')}\n\nPlease validate these user-provided details against what you see in the images. If the user's notes are accurate, incorporate them into your analysis. If you see discrepancies, prioritize what you observe in the images but acknowledge the user's input in your reasoning.`
+    }
+  }
+
+  return `Analyze this food image and provide a comprehensive meal analysis.${hintText}${userNotesText}
 
 Return ONLY valid JSON (no markdown, no code blocks) in this exact format:
 
@@ -423,12 +439,28 @@ Return ONLY the JSON object, no additional text.`
 }
 
 // Multiple images analysis prompt
-function buildMultiImagePrompt(imageCount: number, mealTypeHint?: string): string {
+function buildMultiImagePrompt(imageCount: number, mealTypeHint?: string, userNotes?: any): string {
   const hintText = mealTypeHint
     ? `\n\nNote: The user suggested this might be "${mealTypeHint}". Please verify and determine the actual meal type based on the image content and time context.`
     : ''
 
-  return `Analyze these ${imageCount} photos of the SAME MEAL taken from different angles.${hintText}
+  // Build user notes text if provided (offline flow)
+  let userNotesText = ''
+  if (userNotes && Object.keys(userNotes).length > 0) {
+    const notesParts = []
+    if (userNotes.name) notesParts.push(`Name: "${userNotes.name}"`)
+    if (userNotes.description) notesParts.push(`Description: "${userNotes.description}"`)
+    if (userNotes.ingredients && userNotes.ingredients.length > 0) {
+      notesParts.push(`Ingredients: ${userNotes.ingredients.join(', ')}`)
+    }
+    if (userNotes.notes) notesParts.push(`Additional notes: "${userNotes.notes}"`)
+
+    if (notesParts.length > 0) {
+      userNotesText = `\n\nUSER PROVIDED NOTES (validate against images):\n${notesParts.join('\n')}\n\nPlease validate these user-provided details against what you see in the images. If the user's notes are accurate, incorporate them into your analysis. If you see discrepancies, prioritize what you observe in the images but acknowledge the user's input in your reasoning.`
+    }
+  }
+
+  return `Analyze these ${imageCount} photos of the SAME MEAL taken from different angles.${hintText}${userNotesText}
 
 Provide ONE comprehensive analysis combining insights from ALL images.
 

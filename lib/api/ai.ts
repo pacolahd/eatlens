@@ -5,6 +5,13 @@ export interface AnalyzeMealInput {
   userId: string
   imagePaths: string[] // Storage paths (e.g., "userId/mealId/image.jpg")
   mealTypeHint?: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null // Optional user hint
+  userNotes?: {
+    // Optional user notes for AI validation (offline flow)
+    name?: string
+    description?: string
+    ingredients?: string[]
+    notes?: string
+  }
 }
 
 export interface AIAnalysisResult {
@@ -52,6 +59,7 @@ export async function analyzeMealWithAI(
       image_count: input.imagePaths.length,
       image_paths: input.imagePaths,
       meal_type_hint: input.mealTypeHint,
+      user_notes: input.userNotes,
     })
 
     const { data, error } = await supabase.functions.invoke('analyze-meal', {
@@ -60,6 +68,7 @@ export async function analyzeMealWithAI(
         user_id: input.userId,
         image_paths: input.imagePaths,
         meal_type_hint: input.mealTypeHint,
+        user_notes: input.userNotes, // Pass user notes to Edge Function
       },
     })
 

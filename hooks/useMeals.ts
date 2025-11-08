@@ -25,7 +25,8 @@ export function useTodayMeals() {
     },
     enabled: !!user,
     staleTime: 30 * 1000, // 30 seconds - meals change frequently
-    gcTime: 5 * 60 * 1000, // 5 minutes
+    gcTime: 60 * 60 * 1000, // 1 hour - keep cached data longer for offline use
+    networkMode: 'offlineFirst', // Allow cached data to be displayed when offline
   })
 }
 

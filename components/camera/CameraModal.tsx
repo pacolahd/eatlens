@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { Modal, ScrollView, Pressable, Image, Alert } from 'react-native'
 import { Box } from '@/components/ui/box'
 import { VStack } from '@/components/ui/vstack'
@@ -6,14 +6,18 @@ import { HStack } from '@/components/ui/hstack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { Button, ButtonText, ButtonSpinner, ButtonIcon } from '@/components/ui/button'
-import { Camera, Image as ImageIcon, X, Trash2, Crop, RotateCw, RotateCcw, Sparkles, ChevronDown } from 'lucide-react-native'
+import { Camera, Image as ImageIcon, X, Trash2, Crop, RotateCw, RotateCcw, Sparkles, ChevronDown, WifiOff, Clock } from 'lucide-react-native'
 import { pickImageFromCamera, pickImagesFromGallery, cropImage, rotateImage } from '@/lib/utils/imageUtils'
+import { NetworkStatusBar } from '@/components/NetworkStatusBar'
+import { ManualMealNotesModal } from './ManualMealNotesModal'
+import { useNetworkStore } from '@/stores/networkStore'
 import type { ImagePickerAsset } from 'expo-image-picker'
+import type { ManualMealNotes } from '@/types/queue'
 
 interface CameraModalProps {
   visible: boolean
   onClose: () => void
-  onSubmit: (images: ImagePickerAsset[], mealType: MealType | null) => void
+  onSubmit: (images: ImagePickerAsset[], mealType: MealType | null, manualNotes?: ManualMealNotes) => void
   onSuccess?: () => void
   isLoading?: boolean
 }
@@ -33,12 +37,30 @@ const MEAL_TYPES: { value: MealType | null; label: string; icon: string }[] = [
   { value: 'snack', label: 'Snack', icon: '🍎' },
 ]
 
-export function CameraModal({ visible, onClose, onSubmit, onSuccess, isLoading = false }: CameraModalProps) {
+export function CameraModal({
+  visible,
+  onClose,
+  onSubmit,
+  onSuccess,
+  isLoading = false,
+}: CameraModalProps) {
   const [images, setImages] = useState<ImageWithOriginal[]>([])
   const [selectedMealType, setSelectedMealType] = useState<MealType | null>(null)
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null)
   const [cameraLoading, setCameraLoading] = useState(false)
   const [showMealTypeDropdown, setShowMealTypeDropdown] = useState(false)
+  const [showManualNotesModal, setShowManualNotesModal] = useState(false)
+
+  const isOffline = useNetworkStore((state) => state.isOffline)
+
+  // Reset state when modal closes
+  useEffect(() => {
+    if (!visible) {
+      setImages([])
+      setSelectedMealType(null)
+      setShowMealTypeDropdown(false)
+    }
+  }, [visible])
 
   const handleCamera = useCallback(async () => {
     if (cameraLoading) {
@@ -136,8 +158,32 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess, isLoading =
       return // Prevent double submission
     }
 
-    // Call the mutation - loading/error handling done by parent
+    // If offline, show manual notes modal
+    if (isOffline) {
+      setShowManualNotesModal(true)
+      return
+    }
+
+    // Online: call mutation without manual notes
+    // TanStack Query handles queueing if connection drops
     onSubmit(images, selectedMealType)
+  }
+
+  const handleManualNotesSubmit = (manualNotes: ManualMealNotes) => {
+    setShowManualNotesModal(false)
+
+    // Call unified mutation with manual notes
+    // TanStack Query will queue this if still offline
+    onSubmit(images, selectedMealType, manualNotes)
+
+    // Reset form after submission
+    setImages([])
+    setSelectedMealType(null)
+    setShowMealTypeDropdown(false)
+  }
+
+  const handleManualNotesCancel = () => {
+    setShowManualNotesModal(false)
   }
 
   const handleClose = () => {
@@ -173,7 +219,7 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess, isLoading =
       <Box className="flex-1 bg-background-0">
         {/* Header */}
         <Box className="px-6 pt-safe pb-4 border-b border-background-300">
-          <HStack className="items-center justify-between">
+          <HStack className="items-center justify-between mb-3">
             <Heading size="xl" className="text-typography-900">
               Log Meal
             </Heading>
@@ -181,6 +227,9 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess, isLoading =
               <X size={24} color="#6b7280" />
             </Pressable>
           </HStack>
+
+          {/* Network Status Bar - shown inside modal */}
+          <NetworkStatusBar />
         </Box>
 
         <ScrollView className="flex-1">
@@ -370,7 +419,7 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess, isLoading =
         </ScrollView>
 
         {/* Footer with Submit Button */}
-        <Box className="px-6 pt-4 mb-16 border-t border-background-300" >
+        <Box className="px-6 pt-4 mb-16 border-t border-background-300">
           <Button
             size="lg"
             className="bg-primary-500"
@@ -378,10 +427,15 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess, isLoading =
             isDisabled={images.length === 0 || isLoading}
           >
             {isLoading && <ButtonSpinner />}
-            {!isLoading && selectedMealType === null && <ButtonIcon as={Sparkles} />}
+            {!isLoading && isOffline && <ButtonIcon as={Clock} />}
+            {!isLoading && !isOffline && selectedMealType === null && (
+              <ButtonIcon as={Sparkles} />
+            )}
             <ButtonText>
               {isLoading
-                ? 'Analyzing...'
+                ? 'Processing...'
+                : isOffline
+                ? 'Add Details & Queue'
                 : selectedMealType
                 ? `Analyze ${selectedMealType.charAt(0).toUpperCase() + selectedMealType.slice(1)}`
                 : 'Analyze with AI'}
@@ -389,6 +443,16 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess, isLoading =
           </Button>
         </Box>
       </Box>
+
+      {/* Manual Notes Modal for Offline Flow */}
+      <ManualMealNotesModal
+        visible={showManualNotesModal}
+        images={images}
+        mealType={selectedMealType}
+        onSubmit={handleManualNotesSubmit}
+        onCancel={handleManualNotesCancel}
+        isLoading={isLoading}
+      />
     </Modal>
   )
 }
