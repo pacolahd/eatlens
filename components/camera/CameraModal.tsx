@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { Modal, ScrollView, Pressable, Image, Alert } from 'react-native'
 import { Box } from '@/components/ui/box'
 import { VStack } from '@/components/ui/vstack'
@@ -32,13 +32,30 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
   const [selectedMealType, setSelectedMealType] = useState<MealType | null>(null)
   const [loading, setLoading] = useState(false)
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null)
+  const [cameraLoading, setCameraLoading] = useState(false)
 
-  const handleCamera = async () => {
-    const image = await pickImageFromCamera()
-    if (image) {
-      setImages((prev) => [...prev, image].slice(0, 5)) // Max 5 images
+  const handleCamera = useCallback(async () => {
+    if (cameraLoading) {
+      console.log('Camera already in use, ignoring duplicate call')
+      return // Prevent concurrent camera calls
     }
-  }
+
+    setCameraLoading(true)
+    console.log('Opening camera...')
+
+    const image = await pickImageFromCamera()
+
+    setCameraLoading(false)
+    console.log('Camera closed, image received:', !!image)
+
+    if (image) {
+      setImages((prev) => {
+        const newImages = [...prev, image].slice(0, 5)
+        console.log('Images updated, count:', newImages.length)
+        return newImages
+      })
+    }
+  }, [cameraLoading])
 
   const handleGallery = async () => {
     const maxImages = 5 - images.length
@@ -194,17 +211,17 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                     variant="outline"
                     className="flex-1"
                     onPress={handleCamera}
-                    isDisabled={images.length >= 5 || loading}
+                    isDisabled={images.length >= 5 || loading || cameraLoading}
                   >
                     <ButtonIcon as={Camera} />
-                    <ButtonText>Camera</ButtonText>
+                    <ButtonText>{cameraLoading ? 'Opening...' : 'Camera'}</ButtonText>
                   </Button>
                   <Button
                     size="lg"
                     variant="outline"
                     className="flex-1"
                     onPress={handleGallery}
-                    isDisabled={images.length >= 5 || loading}
+                    isDisabled={images.length >= 5 || loading || cameraLoading}
                   >
                     <ButtonIcon as={ImageIcon} />
                     <ButtonText>Gallery</ButtonText>
