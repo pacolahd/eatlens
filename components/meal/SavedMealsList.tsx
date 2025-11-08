@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ScrollView, RefreshControl } from 'react-native'
+import { ScrollView, RefreshControl, Alert } from 'react-native'
 import { Box } from '@/components/ui/box'
 import { VStack } from '@/components/ui/vstack'
 import { Heading } from '@/components/ui/heading'
@@ -7,6 +7,7 @@ import { Text } from '@/components/ui/text'
 import { Spinner } from '@/components/ui/spinner'
 import { Utensils } from 'lucide-react-native'
 import { useMeals } from '@/hooks/useMeals'
+import { useDeleteMeal } from '@/hooks/useMealMutations'
 import { groupMealsByDate } from '@/lib/utils/dateUtils'
 import { SavedMealCard } from './SavedMealCard'
 import { MealDetailModal } from './MealDetailModal'
@@ -19,6 +20,7 @@ export function SavedMealsList() {
   const { data: meals = [], isLoading, isRefetching, refetch } = useMeals({
     limit: 100, // Load recent meals
   })
+  const deleteMealMutation = useDeleteMeal()
   const [selectedMeal, setSelectedMeal] = useState<MealRecord | null>(null)
   const [detailModalVisible, setDetailModalVisible] = useState(false)
 
@@ -135,9 +137,17 @@ export function SavedMealsList() {
         meal={selectedMeal}
         onClose={handleCloseDetail}
         onDelete={(mealId) => {
-          // TODO: Implement delete functionality
-          console.log('Delete meal:', mealId)
-          handleCloseDetail()
+          deleteMealMutation.mutate(mealId, {
+            onSuccess: () => {
+              handleCloseDetail()
+            },
+            onError: (error) => {
+              Alert.alert(
+                'Error',
+                error instanceof Error ? error.message : 'Failed to delete meal. Please try again.'
+              )
+            },
+          })
         }}
         onEdit={(mealId) => {
           // TODO: Implement edit functionality

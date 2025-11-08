@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import { useNetworkStore } from '@/stores/networkStore'
+import { useSyncEngineStore } from '@/stores/syncEngineStore'
 import { useAnalyzeMealImages, useSaveMeal } from './useCreateMeal'
 import {
   offlineQueue,
@@ -17,8 +18,14 @@ import { usePendingReviewStore } from '@/stores/pendingReviewStore'
  */
 export function useSyncEngine() {
   const isOnline = useNetworkStore((state) => !state.isOffline)
-  const [processing, setProcessing] = useState(false)
-  const [queueCount, setQueueCount] = useState(0)
+
+  // Use global store for state instead of local state
+  const processing = useSyncEngineStore((state) => state.processing)
+  const queueCount = useSyncEngineStore((state) => state.queueCount)
+  const setProcessing = useSyncEngineStore((state) => state.setProcessing)
+  const setQueueCount = useSyncEngineStore((state) => state.setQueueCount)
+  const refreshQueueCount = useSyncEngineStore((state) => state.refreshQueueCount)
+
   const processingRef = useRef(false) // Prevent concurrent processing
 
   // Track previous online state to detect transitions
@@ -185,11 +192,11 @@ export function useSyncEngine() {
       processingRef.current = false
       setProcessing(false)
 
-      // Update queue count only if changed
+      // Update queue count
       const count = await offlineQueue.getQueueCount()
-      setQueueCount((prev) => (prev !== count ? count : prev))
+      setQueueCount(count)
     }
-  }, [isOnline, processMutation])
+  }, [isOnline, processMutation, setProcessing, setQueueCount])
 
   /**
    * Manually trigger queue processing
@@ -218,7 +225,7 @@ export function useSyncEngine() {
     } catch (error) {
       console.error('Error retrying mutation:', error)
     }
-  }, [isOnline, processQueue])
+  }, [isOnline, processQueue, setQueueCount])
 
   /**
    * Remove a mutation from queue
@@ -243,7 +250,7 @@ export function useSyncEngine() {
     } catch (error) {
       console.error('Error removing mutation:', error)
     }
-  }, [])
+  }, [setQueueCount])
 
   /**
    * Clear entire queue
@@ -268,7 +275,7 @@ export function useSyncEngine() {
 
     await offlineQueue.clearQueue()
     setQueueCount(0)
-  }, [])
+  }, [setQueueCount])
 
   /**
    * Auto-process queue ONLY when transitioning from offline to online
@@ -298,21 +305,6 @@ export function useSyncEngine() {
     }
   }, [isOnline, processQueue])
 
-  /**
-   * Load initial queue count on mount
-   */
-  useEffect(() => {
-    offlineQueue.getQueueCount().then(setQueueCount)
-  }, [])
-
-  /**
-   * Refresh queue count from AsyncStorage
-   * Call this after manually adding items to queue
-   */
-  const refreshQueueCount = useCallback(async () => {
-    const count = await offlineQueue.getQueueCount()
-    setQueueCount(count)
-  }, [])
 
   return {
     /** Is queue currently being processed? */

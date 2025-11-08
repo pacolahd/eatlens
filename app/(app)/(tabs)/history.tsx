@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { View, ScrollView, RefreshControl, useWindowDimensions } from 'react-native'
 import { TabView, SceneMap, TabBar, Route } from 'react-native-tab-view'
+import { useFocusEffect } from '@react-navigation/native'
 import { Box } from '@/components/ui/box'
 import { VStack } from '@/components/ui/vstack'
 import { HStack } from '@/components/ui/hstack'
@@ -8,6 +9,7 @@ import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useSyncEngine } from '@/hooks/useSyncEngine'
 import { usePendingReviewStore } from '@/stores/pendingReviewStore'
+import { useSyncEngineStore } from '@/stores/syncEngineStore'
 import { useReviewContext } from '@/contexts/ReviewContext'
 import { offlineQueue } from '@/lib/offline-queue'
 import { QueuedMealsSection } from '@/components/queue/QueuedMealsSection'
@@ -18,12 +20,13 @@ import type { QueuedMutation } from '@/lib/offline-queue'
 // Pending Tab Scene
 function PendingMealsTab() {
   const { isProcessing, manualSync, retryMutation, removeMutation } = useSyncEngine()
+  const queueCount = useSyncEngineStore((state) => state.queueCount)
   const pendingReview = usePendingReviewStore((state) => state.pendingReview)
   const { openReview } = useReviewContext()
   const [queue, setQueue] = useState<QueuedMutation[]>([])
   const [refreshing, setRefreshing] = useState(false)
 
-  // Load queue on mount and when processing changes
+  // Load queue on mount and when processing changes or queue count changes
   const loadQueue = async () => {
     const currentQueue = await offlineQueue.getQueue()
     setQueue(currentQueue)
@@ -31,7 +34,7 @@ function PendingMealsTab() {
 
   useEffect(() => {
     loadQueue()
-  }, [isProcessing])
+  }, [isProcessing, queueCount])
 
   // Handle pull-to-refresh
   const handleRefresh = async () => {
@@ -110,6 +113,7 @@ export default function HistoryScreen() {
   const layout = useWindowDimensions()
   const { queueCount } = useSyncEngine()
   const pendingReview = usePendingReviewStore((state) => state.pendingReview)
+  const refreshQueueCount = useSyncEngineStore((state) => state.refreshQueueCount)
 
   // Check if there are any pending items (queue OR ready-to-review)
   const hasPendingItems = queueCount > 0 || pendingReview !== null
@@ -119,6 +123,13 @@ export default function HistoryScreen() {
     { key: 'saved', title: 'Saved' },
     { key: 'pending', title: 'Pending' },
   ])
+
+  // Refresh queue count when screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      refreshQueueCount()
+    }, [refreshQueueCount])
+  )
 
   // Custom Tab Bar
   const renderTabBar = (props: any) => (
