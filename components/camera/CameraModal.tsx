@@ -249,18 +249,23 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                 <VStack space="md">
                   <Text className="font-semibold text-typography-900">Preview</Text>
                   <Box className="flex-row flex-wrap gap-2">
-                    {images.map((image, index) => (
-                      <Box
-                        key={index}
-                        style={{ width: images.length === 1 ? '100%' : '48%' }}
-                        className="mb-2"
-                      >
-                        <Box className="relative rounded-xl overflow-hidden bg-background-100">
-                          <Image
-                            source={{ uri: image.uri }}
-                            style={{ width: '100%', height: images.length === 1 ? 200 : 150 }}
-                            resizeMode="cover"
-                          />
+                    {images.map((image, index) => {
+                      const isLastOddImage = index === images.length - 1 && images.length % 2 === 1
+                      const imageWidth = isLastOddImage ? '100%' : '48%'
+                      const imageHeight = isLastOddImage ? 200 : 150
+
+                      return (
+                        <Box
+                          key={index}
+                          style={{ width: imageWidth }}
+                          className="mb-2"
+                        >
+                          <Box className="relative rounded-xl overflow-hidden bg-background-100">
+                            <Image
+                              source={{ uri: image.uri }}
+                              style={{ width: '100%', height: imageHeight }}
+                              resizeMode="cover"
+                            />
                           {/* Remove Button */}
                           <Pressable
                             onPress={() => handleRemoveImage(index)}
@@ -336,7 +341,8 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                           )}
                         </Box>
                       </Box>
-                    ))}
+                      )
+                    })}
                   </Box>
                 </VStack>
               )}
