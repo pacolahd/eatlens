@@ -184,9 +184,71 @@ export function useSyncEngine() {
   }, [isOnline, processQueue])
 
   /**
+   * Retry a failed mutation (reset attempts to 0)
+   */
+  const retryMutation = useCallback(async (id: string) => {
+    try {
+      await offlineQueue.updateAttempts(id, 0) // Reset attempts
+      await offlineQueue.updateStatus(id, 'pending')
+
+      // Trigger immediate processing if online
+      if (isOnline) {
+        await processQueue()
+      }
+
+      const count = await offlineQueue.getQueueCount()
+      setQueueCount(count)
+    } catch (error) {
+      console.error('Error retrying mutation:', error)
+    }
+  }, [isOnline, processQueue])
+
+  /**
+   * Remove a mutation from queue
+   */
+  const removeMutation = useCallback(async (id: string) => {
+    try {
+      // Get the mutation first to cleanup images
+      const queue = await offlineQueue.getQueue()
+      const mutation = queue.find((item) => item.id === id)
+
+      if (mutation && mutation.type === 'analyze-meal') {
+        // Cleanup permanent images
+        const data = mutation.data as any
+        if (data.images) {
+          await cleanupPermanentImages(data.images)
+        }
+      }
+
+      await offlineQueue.removeFromQueue(id)
+      const count = await offlineQueue.getQueueCount()
+      setQueueCount(count)
+    } catch (error) {
+      console.error('Error removing mutation:', error)
+    }
+  }, [])
+
+  /**
    * Clear entire queue
    */
   const clearQueue = useCallback(async () => {
+    // Cleanup images for all queued mutations
+    try {
+      const queue = await offlineQueue.getQueue()
+      await Promise.all(
+        queue
+          .filter((item) => item.type === 'analyze-meal')
+          .map(async (item) => {
+            const data = item.data as any
+            if (data.images) {
+              await cleanupPermanentImages(data.images)
+            }
+          })
+      )
+    } catch (error) {
+      console.error('Error cleaning up images:', error)
+    }
+
     await offlineQueue.clearQueue()
     setQueueCount(0)
   }, [])
@@ -219,6 +281,10 @@ export function useSyncEngine() {
     queueCount,
     /** Manually trigger sync (retry failed items) */
     manualSync,
+    /** Retry a specific mutation */
+    retryMutation,
+    /** Remove a mutation from queue */
+    removeMutation,
     /** Clear entire queue */
     clearQueue,
     /** Process queue (called automatically when online) */

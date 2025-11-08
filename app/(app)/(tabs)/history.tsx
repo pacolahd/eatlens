@@ -1,24 +1,161 @@
+import { useState, useEffect } from 'react'
+import { View, ScrollView, RefreshControl, useWindowDimensions } from 'react-native'
+import { TabView, SceneMap, TabBar, Route } from 'react-native-tab-view'
 import { Box } from '@/components/ui/box'
 import { VStack } from '@/components/ui/vstack'
+import { HStack } from '@/components/ui/hstack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
-import { History } from 'lucide-react-native'
+import { useSyncEngine } from '@/hooks/useSyncEngine'
+import { offlineQueue } from '@/lib/offline-queue'
+import { QueuedMealsSection } from '@/components/queue/QueuedMealsSection'
+import { SavedMealsList } from '@/components/meal/SavedMealsList'
+import type { QueuedMutation } from '@/lib/offline-queue'
+
+// Pending Tab Scene
+function PendingMealsTab() {
+  const { isProcessing, manualSync, retryMutation, removeMutation } = useSyncEngine()
+  const [queue, setQueue] = useState<QueuedMutation[]>([])
+  const [refreshing, setRefreshing] = useState(false)
+
+  // Load queue on mount and when processing changes
+  const loadQueue = async () => {
+    const currentQueue = await offlineQueue.getQueue()
+    setQueue(currentQueue)
+  }
+
+  useEffect(() => {
+    loadQueue()
+  }, [isProcessing])
+
+  // Handle pull-to-refresh
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    await loadQueue()
+    await manualSync()
+    setRefreshing(false)
+  }
+
+  // Handle retry
+  const handleRetry = async (id: string) => {
+    await retryMutation(id)
+    await loadQueue()
+  }
+
+  // Handle delete
+  const handleDelete = async (id: string) => {
+    await removeMutation(id)
+    await loadQueue()
+  }
+
+  return (
+    <ScrollView
+      className="flex-1 bg-background-0"
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+      }
+    >
+      <Box className="px-6 py-4">
+        <QueuedMealsSection
+          queue={queue}
+          isProcessing={isProcessing}
+          onRetry={handleRetry}
+          onDelete={handleDelete}
+          onManualSync={manualSync}
+        />
+      </Box>
+    </ScrollView>
+  )
+}
+
+// Saved Tab Scene
+function SavedMealsTab() {
+  return <SavedMealsList />
+}
+
+const renderScene = SceneMap({
+  saved: SavedMealsTab,
+  pending: PendingMealsTab,
+})
 
 export default function HistoryScreen() {
-  return (
-    <Box className="flex-1 bg-background-0 items-center justify-center px-6">
-      <VStack space="lg" className="items-center">
-        <History size={64} color="#10b981" />
-        <Heading size="2xl" className="text-typography-900">
-          Meal History
-        </Heading>
-        <Text className="text-typography-700 text-center">
-          View your past meals, track your progress, and see insights
-        </Text>
-        <Text size="sm" className="text-typography-600 text-center mt-4">
-          Coming soon! This will display your meal history with filters.
-        </Text>
-      </VStack>
+  const layout = useWindowDimensions()
+  const { queueCount } = useSyncEngine()
+
+  const [index, setIndex] = useState(0)
+  const [routes] = useState([
+    { key: 'saved', title: 'Saved' },
+    { key: 'pending', title: 'Pending' },
+  ])
+
+  // Custom Tab Bar
+  const renderTabBar = (props: any) => (
+    <Box className="bg-background-0">
+      <TabBar
+        {...props}
+        indicatorStyle={{ backgroundColor: '#3b82f6' }}
+        style={{ backgroundColor: 'transparent', elevation: 0, shadowOpacity: 0 }}
+        labelStyle={{ fontWeight: '600', textTransform: 'none', fontSize: 16 }}
+        activeColor="#3b82f6"
+        inactiveColor="#9ca3af"
+        renderLabel={({ route, focused, color }) => (
+          <HStack space="xs" className="items-center">
+            <Text
+              style={{ color, fontWeight: focused ? '600' : '400' }}
+              className="text-base"
+            >
+              {route.title}
+            </Text>
+            {route.key === 'pending' && queueCount > 0 && (
+              <Box
+                style={{
+                  backgroundColor: '#3b82f6',
+                  borderRadius: 10,
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  minWidth: 20,
+                }}
+              >
+                <Text
+                  style={{
+                    color: '#ffffff',
+                    fontSize: 12,
+                    fontWeight: '600',
+                    textAlign: 'center',
+                  }}
+                >
+                  {queueCount}
+                </Text>
+              </Box>
+            )}
+          </HStack>
+        )}
+      />
     </Box>
+  )
+
+  return (
+    <View className="flex-1 bg-background-0">
+      {/* Header */}
+      <Box className="px-6 pt-safe pb-4">
+        <VStack space="sm" className="pt-4">
+          <Heading size="3xl" className="text-typography-900">
+            History
+          </Heading>
+          <Text className="text-typography-700">
+            View your saved and pending meals
+          </Text>
+        </VStack>
+      </Box>
+
+      {/* Tab View */}
+      <TabView
+        navigationState={{ index, routes }}
+        renderScene={renderScene}
+        renderTabBar={renderTabBar}
+        onIndexChange={setIndex}
+        initialLayout={{ width: layout.width }}
+      />
+    </View>
   )
 }
