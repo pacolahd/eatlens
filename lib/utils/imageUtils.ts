@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker'
 import * as ImageManipulator from 'expo-image-manipulator'
+import ExpoImageCropTool from 'expo-image-crop-tool'
 
 /**
  * Image optimization configuration
@@ -157,20 +158,19 @@ export function validateImageSize(sizeInBytes: number, maxSizeInMB: number = 10)
 
 /**
  * Launch crop editor for an image
- * Opens expo-image-manipulator's crop UI
+ * Opens expo-image-crop-tool's full-screen crop UI with zoom/pan/rotate
  */
 export async function cropImage(uri: string): Promise<string | null> {
   try {
-    const result = await ImageManipulator.manipulateAsync(
-      uri,
-      [],
-      {
-        compress: 1, // Don't compress during crop, we'll optimize later
-        format: ImageManipulator.SaveFormat.JPEG,
-      }
-    )
+    const result = await ExpoImageCropTool.openCropperAsync({
+      imageUri: uri,
+      shape: 'rectangle',
+      aspectRatio: 4/3, // Good ratio for food photos (4:3)
+      format: 'jpeg',
+      compressImageQuality: 0.9,
+    })
 
-    return result.uri
+    return result.path
   } catch (error) {
     console.error('Error cropping image:', error)
     return null

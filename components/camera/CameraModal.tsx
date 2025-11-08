@@ -248,45 +248,25 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                             <Trash2 size={20} color="#ffffff" />
                           </Pressable>
 
-                          {/* Edit Buttons */}
+                          {/* Edit Button - Opens full-screen crop/rotate UI */}
                           {editingImageIndex !== index && (
-                            <HStack
-                              space="sm"
+                            <Pressable
+                              onPress={() => handleCropImage(index)}
                               style={{
                                 position: 'absolute',
                                 bottom: 8,
                                 left: 8,
+                                backgroundColor: 'rgba(0, 0, 0, 0.6)',
+                                borderRadius: 20,
+                                padding: 8,
+                                paddingHorizontal: 12,
                               }}
                             >
-                              <Pressable
-                                onPress={() => handleCropImage(index)}
-                                style={{
-                                  backgroundColor: 'rgba(0, 0, 0, 0.6)',
-                                  borderRadius: 20,
-                                  padding: 8,
-                                  paddingHorizontal: 12,
-                                }}
-                              >
-                                <HStack space="xs" className="items-center">
-                                  <Crop size={16} color="#ffffff" />
-                                  <Text className="text-white text-xs">Crop</Text>
-                                </HStack>
-                              </Pressable>
-                              <Pressable
-                                onPress={() => handleRotateImage(index)}
-                                style={{
-                                  backgroundColor: 'rgba(0, 0, 0, 0.6)',
-                                  borderRadius: 20,
-                                  padding: 8,
-                                  paddingHorizontal: 12,
-                                }}
-                              >
-                                <HStack space="xs" className="items-center">
-                                  <RotateCw size={16} color="#ffffff" />
-                                  <Text className="text-white text-xs">Rotate</Text>
-                                </HStack>
-                              </Pressable>
-                            </HStack>
+                              <HStack space="xs" className="items-center">
+                                <Crop size={16} color="#ffffff" />
+                                <Text className="text-white text-xs">Edit</Text>
+                              </HStack>
+                            </Pressable>
                           )}
 
                           {/* Editing Indicator */}
