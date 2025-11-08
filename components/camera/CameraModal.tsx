@@ -6,7 +6,7 @@ import { HStack } from '@/components/ui/hstack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { Button, ButtonText, ButtonSpinner, ButtonIcon } from '@/components/ui/button'
-import { Camera, Image as ImageIcon, X, Trash2, Crop, RotateCw, RotateCcw, Sparkles } from 'lucide-react-native'
+import { Camera, Image as ImageIcon, X, Trash2, Crop, RotateCw, RotateCcw, Sparkles, ChevronDown } from 'lucide-react-native'
 import { pickImageFromCamera, pickImagesFromGallery, cropImage, rotateImage } from '@/lib/utils/imageUtils'
 import type { ImagePickerAsset } from 'expo-image-picker'
 
@@ -38,6 +38,7 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
   const [loading, setLoading] = useState(false)
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null)
   const [cameraLoading, setCameraLoading] = useState(false)
+  const [showMealTypeDropdown, setShowMealTypeDropdown] = useState(false)
 
   const handleCamera = useCallback(async () => {
     if (cameraLoading) {
@@ -347,40 +348,6 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                 </VStack>
               )}
 
-              {/* Meal Type Selection */}
-              <VStack space="md">
-                <Text className="font-semibold text-typography-900">Meal Type</Text>
-                <HStack space="sm" className="flex-wrap">
-                  {MEAL_TYPES.map((type) => (
-                    <Pressable
-                      key={type.value}
-                      onPress={() => setSelectedMealType(type.value)}
-                      style={{ marginBottom: 8 }}
-                    >
-                      <Box
-                        className={`px-4 py-3 rounded-xl border-2 ${
-                          selectedMealType === type.value
-                            ? 'bg-primary-50 border-primary-500'
-                            : 'bg-background-50 border-background-300'
-                        }`}
-                      >
-                        <HStack space="sm" className="items-center">
-                          <Text className="text-xl">{type.icon}</Text>
-                          <Text
-                            className={`font-medium ${
-                              selectedMealType === type.value
-                                ? 'text-primary-600'
-                                : 'text-typography-700'
-                            }`}
-                          >
-                            {type.label}
-                          </Text>
-                        </HStack>
-                      </Box>
-                    </Pressable>
-                  ))}
-                </HStack>
-              </VStack>
 
               {/* Info Message */}
               {images.length === 0 && (
@@ -393,6 +360,41 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                   </VStack>
                 </Box>
               )}
+
+                {/* Meal Type Selection */}
+                <VStack space="sm">
+                    <Text className="font-semibold text-typography-900">Meal Type</Text>
+                    <Pressable onPress={() => setShowMealTypeDropdown(!showMealTypeDropdown)}>
+                        <Box className="bg-background-50 border border-background-300 rounded-lg p-3">
+                            <HStack className="items-center justify-between">
+                                <Text className="text-typography-900">
+                                    {MEAL_TYPES.find(t => t.value === selectedMealType)?.icon || '🤖'}{' '}
+                                    {MEAL_TYPES.find(t => t.value === selectedMealType)?.label || 'Let AI Decide'}
+                                </Text>
+                                <ChevronDown size={20} color="#6b7280" />
+                            </HStack>
+                        </Box>
+                    </Pressable>
+                    {showMealTypeDropdown && (
+                        <Box className="bg-background-50 border border-background-300 rounded-lg overflow-hidden">
+                            {MEAL_TYPES.map((type) => (
+                                <Pressable
+                                    key={type.value || 'ai-decide'}
+                                    onPress={() => {
+                                        setSelectedMealType(type.value)
+                                        setShowMealTypeDropdown(false)
+                                    }}
+                                >
+                                    <Box className={`p-3 ${selectedMealType === type.value ? 'bg-primary-50' : ''}`}>
+                                        <Text className={`${selectedMealType === type.value ? 'text-primary-600 font-medium' : 'text-typography-900'}`}>
+                                            {type.icon} {type.label}
+                                        </Text>
+                                    </Box>
+                                </Pressable>
+                            ))}
+                        </Box>
+                    )}
+                </VStack>
             </VStack>
           </Box>
         </ScrollView>
