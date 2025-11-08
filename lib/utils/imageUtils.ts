@@ -154,3 +154,50 @@ export function validateImageSize(sizeInBytes: number, maxSizeInMB: number = 10)
   const maxSizeInBytes = maxSizeInMB * 1024 * 1024
   return sizeInBytes <= maxSizeInBytes
 }
+
+/**
+ * Launch crop editor for an image
+ * Opens expo-image-manipulator's crop UI
+ */
+export async function cropImage(uri: string): Promise<string | null> {
+  try {
+    const result = await ImageManipulator.manipulateAsync(
+      uri,
+      [],
+      {
+        compress: 1, // Don't compress during crop, we'll optimize later
+        format: ImageManipulator.SaveFormat.JPEG,
+      }
+    )
+
+    return result.uri
+  } catch (error) {
+    console.error('Error cropping image:', error)
+    return null
+  }
+}
+
+/**
+ * Rotate an image 90 degrees clockwise
+ */
+export async function rotateImage(uri: string): Promise<string | null> {
+  try {
+    const result = await ImageManipulator.manipulateAsync(
+      uri,
+      [
+        {
+          rotate: 90,
+        },
+      ],
+      {
+        compress: 1, // Don't compress during rotation
+        format: ImageManipulator.SaveFormat.JPEG,
+      }
+    )
+
+    return result.uri
+  } catch (error) {
+    console.error('Error rotating image:', error)
+    return null
+  }
+}

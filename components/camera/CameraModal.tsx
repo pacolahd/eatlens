@@ -6,20 +6,21 @@ import { HStack } from '@/components/ui/hstack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { Button, ButtonText, ButtonSpinner, ButtonIcon } from '@/components/ui/button'
-import { Camera, Image as ImageIcon, X, Trash2 } from 'lucide-react-native'
-import { pickImageFromCamera, pickImagesFromGallery } from '@/lib/utils/imageUtils'
+import { Camera, Image as ImageIcon, X, Trash2, Crop, RotateCw, Sparkles } from 'lucide-react-native'
+import { pickImageFromCamera, pickImagesFromGallery, cropImage, rotateImage } from '@/lib/utils/imageUtils'
 import type { ImagePickerAsset } from 'expo-image-picker'
 
 interface CameraModalProps {
   visible: boolean
   onClose: () => void
-  onSubmit: (images: ImagePickerAsset[], mealType: MealType) => Promise<void>
+  onSubmit: (images: ImagePickerAsset[], mealType: MealType | null) => Promise<void>
   onSuccess?: () => void
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack'
 
-const MEAL_TYPES: { value: MealType; label: string; icon: string }[] = [
+const MEAL_TYPES: { value: MealType | null; label: string; icon: string }[] = [
+  { value: null, label: 'Let AI Decide', icon: '🤖' },
   { value: 'breakfast', label: 'Breakfast', icon: '🌅' },
   { value: 'lunch', label: 'Lunch', icon: '☀️' },
   { value: 'dinner', label: 'Dinner', icon: '🌙' },
@@ -28,8 +29,9 @@ const MEAL_TYPES: { value: MealType; label: string; icon: string }[] = [
 
 export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraModalProps) {
   const [images, setImages] = useState<ImagePickerAsset[]>([])
-  const [selectedMealType, setSelectedMealType] = useState<MealType>('lunch')
+  const [selectedMealType, setSelectedMealType] = useState<MealType | null>(null)
   const [loading, setLoading] = useState(false)
+  const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null)
 
   const handleCamera = async () => {
     const image = await pickImageFromCamera()
@@ -55,6 +57,42 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
     setImages((prev) => prev.filter((_, i) => i !== index))
   }
 
+  const handleCropImage = async (index: number) => {
+    const image = images[index]
+    setEditingImageIndex(index)
+    const croppedUri = await cropImage(image.uri)
+    setEditingImageIndex(null)
+
+    if (croppedUri) {
+      // Update the image with the cropped version
+      setImages((prev) =>
+        prev.map((img, i) =>
+          i === index
+            ? { ...img, uri: croppedUri }
+            : img
+        )
+      )
+    }
+  }
+
+  const handleRotateImage = async (index: number) => {
+    const image = images[index]
+    setEditingImageIndex(index)
+    const rotatedUri = await rotateImage(image.uri)
+    setEditingImageIndex(null)
+
+    if (rotatedUri) {
+      // Update the image with the rotated version
+      setImages((prev) =>
+        prev.map((img, i) =>
+          i === index
+            ? { ...img, uri: rotatedUri }
+            : img
+        )
+      )
+    }
+  }
+
   const handleSubmit = async () => {
     if (images.length === 0) {
       Alert.alert('No images', 'Please add at least one image of your meal')
@@ -67,7 +105,7 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
 
       // Success! Reset state and close modal
       setImages([])
-      setSelectedMealType('lunch')
+      setSelectedMealType(null)
       setLoading(false)
       onClose()
 
@@ -111,7 +149,7 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
             style: 'destructive',
             onPress: () => {
               setImages([])
-              setSelectedMealType('lunch')
+              setSelectedMealType(null)
               onClose()
             },
           },
@@ -201,6 +239,64 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                           >
                             <Trash2 size={20} color="#ffffff" />
                           </Pressable>
+
+                          {/* Edit Buttons */}
+                          {editingImageIndex !== index && (
+                            <HStack
+                              space="sm"
+                              style={{
+                                position: 'absolute',
+                                bottom: 8,
+                                left: 8,
+                              }}
+                            >
+                              <Pressable
+                                onPress={() => handleCropImage(index)}
+                                style={{
+                                  backgroundColor: 'rgba(0, 0, 0, 0.6)',
+                                  borderRadius: 20,
+                                  padding: 8,
+                                  paddingHorizontal: 12,
+                                }}
+                              >
+                                <HStack space="xs" className="items-center">
+                                  <Crop size={16} color="#ffffff" />
+                                  <Text className="text-white text-xs">Crop</Text>
+                                </HStack>
+                              </Pressable>
+                              <Pressable
+                                onPress={() => handleRotateImage(index)}
+                                style={{
+                                  backgroundColor: 'rgba(0, 0, 0, 0.6)',
+                                  borderRadius: 20,
+                                  padding: 8,
+                                  paddingHorizontal: 12,
+                                }}
+                              >
+                                <HStack space="xs" className="items-center">
+                                  <RotateCw size={16} color="#ffffff" />
+                                  <Text className="text-white text-xs">Rotate</Text>
+                                </HStack>
+                              </Pressable>
+                            </HStack>
+                          )}
+
+                          {/* Editing Indicator */}
+                          {editingImageIndex === index && (
+                            <Box
+                              style={{
+                                position: 'absolute',
+                                bottom: 8,
+                                left: 8,
+                                backgroundColor: 'rgba(0, 0, 0, 0.6)',
+                                borderRadius: 20,
+                                padding: 8,
+                                paddingHorizontal: 12,
+                              }}
+                            >
+                              <Text className="text-white text-xs">Processing...</Text>
+                            </Box>
+                          )}
                         </Box>
                       </Box>
                     ))}
@@ -267,8 +363,13 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
             isDisabled={images.length === 0 || loading}
           >
             {loading && <ButtonSpinner />}
+            {!loading && selectedMealType === null && <ButtonIcon as={Sparkles} />}
             <ButtonText>
-              {loading ? 'Analyzing...' : `Log ${selectedMealType.charAt(0).toUpperCase() + selectedMealType.slice(1)}`}
+              {loading
+                ? 'Analyzing...'
+                : selectedMealType
+                ? `Analyze ${selectedMealType.charAt(0).toUpperCase() + selectedMealType.slice(1)}`
+                : 'Analyze with AI'}
             </ButtonText>
           </Button>
         </Box>

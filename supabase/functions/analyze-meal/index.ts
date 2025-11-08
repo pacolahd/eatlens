@@ -60,7 +60,7 @@ serve(async (req) => {
 
   try {
     // Get request body
-    const { image_paths, user_id, meal_id } = await req.json()
+    const { image_paths, user_id, meal_id, meal_type_hint } = await req.json()
 
     // Validate inputs
     if (!image_paths || !Array.isArray(image_paths) || image_paths.length === 0) {
@@ -231,8 +231,8 @@ serve(async (req) => {
     // Build prompt based on number of images
     const isSingleImage = imageDataArray.length === 1
     const prompt = isSingleImage
-      ? buildSingleImagePrompt()
-      : buildMultiImagePrompt(imageDataArray.length)
+      ? buildSingleImagePrompt(meal_type_hint)
+      : buildMultiImagePrompt(imageDataArray.length, meal_type_hint)
 
     // Call Gemini API with timeout
     const timeoutMs = 30000 // 30 seconds
@@ -309,13 +309,30 @@ serve(async (req) => {
     }
 
     // Validate response structure
-    if (!analysis.description || !analysis.ingredients || !analysis.confidence) {
-      console.error('Incomplete AI response:', analysis)
+    const isFood = analysis.quality_assessment?.is_food ?? true
+
+    // Always require confidence and quality_assessment
+    if (analysis.confidence === undefined || !analysis.quality_assessment) {
+      console.error('Incomplete AI response (missing confidence or quality_assessment):', analysis)
       return new Response(
         JSON.stringify({
           error: 'validation_error',
           code: 'INCOMPLETE_AI_RESPONSE',
-          message: 'AI response is missing required fields',
+          message: 'AI response is missing required fields (confidence or quality_assessment)',
+          details: { analysis },
+        } as ErrorResponse),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // Only require description and ingredients if it's actually food
+    if (isFood && (!analysis.description || !analysis.ingredients)) {
+      console.error('Incomplete AI response (missing description or ingredients for food):', analysis)
+      return new Response(
+        JSON.stringify({
+          error: 'validation_error',
+          code: 'INCOMPLETE_AI_RESPONSE',
+          message: 'AI response is missing required fields for food items',
           details: { analysis },
         } as ErrorResponse),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -352,8 +369,12 @@ serve(async (req) => {
 })
 
 // Single image analysis prompt
-function buildSingleImagePrompt(): string {
-  return `Analyze this food image and provide a comprehensive meal analysis.
+function buildSingleImagePrompt(mealTypeHint?: string): string {
+  const hintText = mealTypeHint
+    ? `\n\nNote: The user suggested this might be "${mealTypeHint}". Please verify and determine the actual meal type based on the image content and time context.`
+    : ''
+
+  return `Analyze this food image and provide a comprehensive meal analysis.${hintText}
 
 Return ONLY valid JSON (no markdown, no code blocks) in this exact format:
 
@@ -382,15 +403,27 @@ Guidelines:
 - Be specific with ingredients (e.g., "grilled chicken breast" not just "chicken")
 - For healthiness, consider: cooking method, ingredient quality, portion size, nutritional balance
 - If image quality is poor, reflect that in confidence score and quality_assessment
-- If this is not food, set is_food: false and confidence: 0
+- If this is NOT food, set is_food: false and use these minimal values:
+  - description: "Not a food item"
+  - ingredients: []
+  - meal_type: "snack"
+  - cuisine: "Unknown"
+  - healthiness: "moderate"
+  - confidence: 0.9+ (high confidence it's NOT food)
+  - Include quality_issues explaining why it's not food
+  - Include improvement_suggestions like "Please take a photo of your meal"
 - Be honest about limitations - don't hallucinate ingredients you can't see
 
 Return ONLY the JSON object, no additional text.`
 }
 
 // Multiple images analysis prompt
-function buildMultiImagePrompt(imageCount: number): string {
-  return `Analyze these ${imageCount} photos of the SAME MEAL taken from different angles.
+function buildMultiImagePrompt(imageCount: number, mealTypeHint?: string): string {
+  const hintText = mealTypeHint
+    ? `\n\nNote: The user suggested this might be "${mealTypeHint}". Please verify and determine the actual meal type based on the image content and time context.`
+    : ''
+
+  return `Analyze these ${imageCount} photos of the SAME MEAL taken from different angles.${hintText}
 
 Provide ONE comprehensive analysis combining insights from ALL images.
 
@@ -425,6 +458,15 @@ Guidelines:
 - If any image shows quality issues, note them but don't let one bad photo dominate
 - Be specific with ingredients (e.g., "grilled chicken breast" not just "chicken")
 - For healthiness, consider: cooking method, ingredient quality, portion size, nutritional balance
+- If this is NOT food, set is_food: false and use these minimal values:
+  - description: "Not a food item"
+  - ingredients: []
+  - meal_type: "snack"
+  - cuisine: "Unknown"
+  - healthiness: "moderate"
+  - confidence: 0.9+ (high confidence it's NOT food)
+  - Include quality_issues explaining why it's not food
+  - Include improvement_suggestions like "Please take a photo of your meal"
 
 Return ONLY the JSON object, no additional text.`
 }
