@@ -34,7 +34,14 @@
     "plugins": [
       "expo-router",
       "expo-web-browser",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow EatLens to access your photos to log meals",
+          "cameraPermission": "Allow EatLens to take photos of your meals"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

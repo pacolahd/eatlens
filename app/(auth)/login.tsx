@@ -60,7 +60,7 @@ export default function LoginScreen() {
       // Navigate based on onboarding completion status
       const onboardingCompleted = useOnboardingStore.getState().completed
       if (onboardingCompleted) {
-        router.replace('/camera' as any)  // Main app
+        router.replace('/(app)/(tabs)' as any)  // Main app
       } else {
         router.replace('/goals' as any)   // Start onboarding
       }

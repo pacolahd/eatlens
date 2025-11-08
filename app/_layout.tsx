@@ -9,10 +9,8 @@ import {
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { Slot, usePathname } from 'expo-router';
+import { Slot } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Fab, FabIcon } from '@/components/ui/fab';
-import { MoonIcon, SunIcon } from '@/components/ui/icon';
 import { PostHogProvider } from 'posthog-react-native';
 import { posthog } from '@/lib/posthog';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -46,9 +44,7 @@ export default function RootLayout() {
 }
 
 function RootLayoutNav() {
-  const pathname = usePathname();
   const colorMode = useUIStore((state) => state.colorMode);
-  const toggleColorMode = useUIStore((state) => state.toggleColorMode);
 
   return (
     <PostHogProvider client={posthog}>
@@ -56,15 +52,6 @@ function RootLayoutNav() {
         <GluestackUIProvider mode={colorMode}>
           <ThemeProvider value={colorMode === 'dark' ? DarkTheme : DefaultTheme}>
             <Slot />
-            {pathname === '/' && (
-              <Fab
-                onPress={toggleColorMode}
-                className="m-6"
-                size="lg"
-              >
-                <FabIcon as={colorMode === 'dark' ? MoonIcon : SunIcon} />
-              </Fab>
-            )}
           </ThemeProvider>
         </GluestackUIProvider>
       </QueryClientProvider>

@@ -1,7 +1,7 @@
 import { supabase } from '../supabase'
 import type { Database } from '../database.types'
 import type { HealthGoal, NotificationTime } from '@/stores/onboardingStore'
-import {NotificationPreferences} from "@/types/index.ts";
+import {NotificationPreferences} from "@/types";
 
 export interface CompleteOnboardingInput {
   userId: string

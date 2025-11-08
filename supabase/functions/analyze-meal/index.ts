@@ -171,9 +171,18 @@ serve(async (req) => {
           )
         }
 
-        // Convert blob to base64
+        // Convert blob to base64 (chunk-based to avoid stack overflow)
         const arrayBuffer = await imageBlob.arrayBuffer()
-        const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)))
+        const bytes = new Uint8Array(arrayBuffer)
+
+        // Process in chunks to avoid "Maximum call stack size exceeded"
+        const chunkSize = 8192
+        let binary = ''
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          const chunk = bytes.subarray(i, i + chunkSize)
+          binary += String.fromCharCode.apply(null, Array.from(chunk))
+        }
+        const base64 = btoa(binary)
 
         // Detect mime type from file extension
         const ext = imagePath.split('.').pop()?.toLowerCase()

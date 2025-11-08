@@ -51,5 +51,5 @@ export default function Index() {
   }
 
   // Route 3: User authenticated and onboarding completed -> main app
-  return <Redirect href={"/camera" as any} />
+  return <Redirect href={"/(app)/(tabs)" as any} />
 }

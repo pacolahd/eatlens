@@ -96,7 +96,7 @@ export default function CompleteScreen() {
 
   const handleContinue = () => {
     // Navigate to main app (app/index.tsx will handle routing)
-    router.replace('/camera' as any)
+    router.replace('/(app)/(tabs)' as any)
   }
 
   const handleSkip = () => {
@@ -104,7 +104,7 @@ export default function CompleteScreen() {
     completeOnboardingStore()
 
     // Navigate to main app
-    router.replace('/camera' as any)
+    router.replace('/(app)/(tabs)' as any)
   }
 
   // Wait for auth to initialize

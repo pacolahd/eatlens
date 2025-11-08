@@ -1,15 +1,19 @@
 import { Box } from '@/components/ui/box'
 import { VStack } from '@/components/ui/vstack'
+import { HStack } from '@/components/ui/hstack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
-import { Button, ButtonText } from '@/components/ui/button'
-import { User } from 'lucide-react-native'
+import { Button, ButtonText, ButtonIcon } from '@/components/ui/button'
+import { User, Sun, Moon } from 'lucide-react-native'
 import { useAuthStore } from '@/stores/authStore'
+import { useUIStore } from '@/stores/uiStore'
 import { useRouter } from 'expo-router'
 
 export default function ProfileScreen() {
   const user = useAuthStore((state) => state.user)
   const signOut = useAuthStore((state) => state.signOut)
+  const colorMode = useUIStore((state) => state.colorMode)
+  const toggleColorMode = useUIStore((state) => state.toggleColorMode)
   const router = useRouter()
 
   const handleSignOut = async () => {
@@ -38,8 +42,28 @@ export default function ProfileScreen() {
             </Box>
           )}
 
+          {/* Theme Toggle */}
+          <Box className="bg-background-50 rounded-xl p-4 border border-background-300 w-full mt-4">
+            <HStack className="items-center justify-between">
+              <VStack space="xs">
+                <Text className="font-semibold text-typography-900">Appearance</Text>
+                <Text size="sm" className="text-typography-600">
+                  {colorMode === 'dark' ? 'Dark Mode' : 'Light Mode'}
+                </Text>
+              </VStack>
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={toggleColorMode}
+                className="border-background-300"
+              >
+                <ButtonIcon as={colorMode === 'dark' ? Sun : Moon} />
+              </Button>
+            </HStack>
+          </Box>
+
           <Text size="sm" className="text-typography-600 text-center mt-4">
-            Coming soon! Settings, goals, subscription, and more.
+            Coming soon! More settings, goals, subscription, and more.
           </Text>
         </VStack>
 
