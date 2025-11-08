@@ -1,6 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { ScrollView, RefreshControl, Image, Pressable, Alert } from 'react-native'
-import { useFocusEffect } from '@react-navigation/native'
 import { Box } from '@/components/ui/box'
 import { VStack } from '@/components/ui/vstack'
 import { HStack } from '@/components/ui/hstack'
@@ -8,18 +7,14 @@ import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { Spinner } from '@/components/ui/spinner'
 import { Flame, Utensils } from 'lucide-react-native'
-import { useAuthStore } from '@/stores/authStore'
-import { useUIStore } from '@/stores/uiStore'
-import { getTodayMeals, deleteMeal } from '@/lib/api/meals'
-import type { MealRecord } from '@/lib/api/meals'
+import { useTodayMeals } from '@/hooks/useMeals'
+import { useDeleteMeal } from '@/hooks/useMealMutations'
 import { MealDetailModal } from '@/components/meal/MealDetailModal'
+import type { MealRecord } from '@/lib/api/meals'
 
 export default function TodayScreen() {
-  const user = useAuthStore((state) => state.user)
-  const todayRefreshTrigger = useUIStore((state) => state.todayRefreshTrigger)
-  const [meals, setMeals] = useState<MealRecord[]>([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
+  const { data: meals = [], isLoading, isRefetching, refetch } = useTodayMeals()
+  const deleteMealMutation = useDeleteMeal()
   const [detailModalVisible, setDetailModalVisible] = useState(false)
   const [selectedMeal, setSelectedMeal] = useState<MealRecord | null>(null)
 
@@ -36,62 +31,20 @@ export default function TodayScreen() {
   const mealsToday = meals.length
   const mealsGoal = 3
 
-  const fetchMeals = async () => {
-    if (!user) return
-
-    try {
-      const { success, meals: todayMeals } = await getTodayMeals(user.id)
-      if (success && todayMeals) {
-        setMeals(todayMeals)
-      }
-    } catch (error) {
-      console.error('Error fetching meals:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleRefresh = async () => {
-    setRefreshing(true)
-    await fetchMeals()
-    setRefreshing(false)
-  }
-
-  const handleDeleteMeal = async (mealId: string) => {
-    if (!user) return
-
-    try {
-      const { success } = await deleteMeal(mealId, user.id)
-      if (success) {
+  const handleDeleteMeal = (mealId: string) => {
+    deleteMealMutation.mutate(mealId, {
+      onSuccess: () => {
         setDetailModalVisible(false)
         setSelectedMeal(null)
-        await fetchMeals() // Refresh the list
-      } else {
-        Alert.alert('Error', 'Failed to delete meal. Please try again.')
-      }
-    } catch (error) {
-      console.error('Error deleting meal:', error)
-      Alert.alert('Error', 'Failed to delete meal. Please try again.')
-    }
+      },
+      onError: (error) => {
+        Alert.alert(
+          'Error',
+          error instanceof Error ? error.message : 'Failed to delete meal. Please try again.'
+        )
+      },
+    })
   }
-
-  // Fetch meals on mount and when screen comes into focus
-  useEffect(() => {
-    fetchMeals()
-  }, [user])
-
-  // Fetch meals when refresh is triggered (e.g., after logging a new meal)
-  useEffect(() => {
-    if (todayRefreshTrigger > 0) {
-      fetchMeals()
-    }
-  }, [todayRefreshTrigger])
-
-  useFocusEffect(
-    useCallback(() => {
-      fetchMeals()
-    }, [user])
-  )
 
   // Format meal type for display
   const formatMealType = (type: string) => {
@@ -107,7 +60,7 @@ export default function TodayScreen() {
     })
   }
 
-  if (loading) {
+  if (isLoading) {
     return (
       <Box className="flex-1 bg-background-0 items-center justify-center">
         <Spinner size="large" />
@@ -118,9 +71,7 @@ export default function TodayScreen() {
   return (
     <ScrollView
       className="flex-1 bg-background-0"
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-      }
+      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => refetch()} />}
     >
       <Box className="px-6 py-safe">
         <VStack space="xl">

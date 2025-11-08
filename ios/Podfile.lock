@@ -222,6 +222,9 @@ PODS:
   - ExpoHead (6.0.14):
     - ExpoModulesCore
     - RNScreens
+  - ExpoImageCropTool (0.4.0):
+    - ExpoModulesCore
+    - Mantis
   - ExpoImageManipulator (14.0.7):
     - EXImageLoader
     - ExpoModulesCore
@@ -281,6 +284,7 @@ PODS:
   - libwebp/sharpyuv (1.5.0)
   - libwebp/webp (1.5.0):
     - libwebp/sharpyuv
+  - Mantis (2.28.0)
   - PostHog (3.35.0)
   - posthog-react-native-session-replay (1.2.1):
     - hermes-engine
@@ -2333,6 +2337,7 @@ DEPENDENCIES:
   - ExpoFont (from `../node_modules/expo-font/ios`)
   - ExpoHaptics (from `../node_modules/expo-haptics/ios`)
   - ExpoHead (from `../node_modules/expo-router/ios`)
+  - ExpoImageCropTool (from `../node_modules/expo-image-crop-tool/ios`)
   - ExpoImageManipulator (from `../node_modules/expo-image-manipulator/ios`)
   - ExpoImagePicker (from `../node_modules/expo-image-picker/ios`)
   - ExpoKeepAwake (from `../node_modules/expo-keep-awake/ios`)
@@ -2425,6 +2430,7 @@ DEPENDENCIES:
 SPEC REPOS:
   trunk:
     - libwebp
+    - Mantis
     - PostHog
     - SDWebImage
     - SDWebImageWebPCoder
@@ -2466,6 +2472,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-haptics/ios"
   ExpoHead:
     :path: "../node_modules/expo-router/ios"
+  ExpoImageCropTool:
+    :path: "../node_modules/expo-image-crop-tool/ios"
   ExpoImageManipulator:
     :path: "../node_modules/expo-image-manipulator/ios"
   ExpoImagePicker:
@@ -2661,6 +2669,7 @@ SPEC CHECKSUMS:
   ExpoFont: cf9d90ec1d3b97c4f513211905724c8171f82961
   ExpoHaptics: 807476b0c39e9d82b7270349d6487928ce32df84
   ExpoHead: e317214fa14edeaf17748d39ec9e550a3d1194fb
+  ExpoImageCropTool: a037e2ed5714696cbc185a202ae19f55af7c6c90
   ExpoImageManipulator: ead6e7cca441603bfaecc898a69a093adef8b4ef
   ExpoImagePicker: d251aab45a1b1857e4156fed88511b278b4eee1c
   ExpoKeepAwake: 1a2e820692e933c94a565ec3fbbe38ac31658ffe
@@ -2674,6 +2683,7 @@ SPEC CHECKSUMS:
   FBLazyVector: e95a291ad2dadb88e42b06e0c5fb8262de53ec12
   hermes-engine: 9f4dfe93326146a1c99eb535b1cb0b857a3cd172
   libwebp: 02b23773aedb6ff1fd38cec7a77b81414c6842a8
+  Mantis: 79e4e1b6c40b68e36a50da68dc044dd004f5ace2
   PostHog: da83ef8bee8c21ccb2b3680054e22c85d352f142
   posthog-react-native-session-replay: fa8e121b6135110f0dc7b81181515f684bdab429
   RCTDeprecation: 943572d4be82d480a48f4884f670135ae30bf990

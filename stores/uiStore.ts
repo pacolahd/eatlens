@@ -8,7 +8,6 @@ interface UIState {
   selectedHealthinessFilter: Healthiness | 'all'
   selectedMealTypeFilter: MealType | 'all'
   sortBy: 'recent' | 'healthiest' | 'least_healthy'
-  todayRefreshTrigger: number // Incrementing counter to trigger refresh
 }
 
 interface UIActions {
@@ -18,7 +17,6 @@ interface UIActions {
   setMealTypeFilter: (filter: MealType | 'all') => void
   setSortBy: (sortBy: 'recent' | 'healthiest' | 'least_healthy') => void
   resetFilters: () => void
-  triggerTodayRefresh: () => void // Trigger refresh of Today screen
 }
 
 type UIStore = UIState & UIActions
@@ -28,7 +26,6 @@ const initialState: UIState = {
   selectedHealthinessFilter: 'all',
   selectedMealTypeFilter: 'all',
   sortBy: 'recent',
-  todayRefreshTrigger: 0,
 }
 
 export const useUIStore = create<UIStore>()(
@@ -63,10 +60,6 @@ export const useUIStore = create<UIStore>()(
           selectedMealTypeFilter: 'all',
           sortBy: 'recent',
         })
-      },
-
-      triggerTodayRefresh: () => {
-        set({ todayRefreshTrigger: get().todayRefreshTrigger + 1 })
       },
     }),
     {

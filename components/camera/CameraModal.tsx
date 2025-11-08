@@ -13,8 +13,9 @@ import type { ImagePickerAsset } from 'expo-image-picker'
 interface CameraModalProps {
   visible: boolean
   onClose: () => void
-  onSubmit: (images: ImagePickerAsset[], mealType: MealType | null) => Promise<void>
+  onSubmit: (images: ImagePickerAsset[], mealType: MealType | null) => void
   onSuccess?: () => void
+  isLoading?: boolean
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack'
@@ -32,10 +33,9 @@ const MEAL_TYPES: { value: MealType | null; label: string; icon: string }[] = [
   { value: 'snack', label: 'Snack', icon: '🍎' },
 ]
 
-export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraModalProps) {
+export function CameraModal({ visible, onClose, onSubmit, onSuccess, isLoading = false }: CameraModalProps) {
   const [images, setImages] = useState<ImageWithOriginal[]>([])
   const [selectedMealType, setSelectedMealType] = useState<MealType | null>(null)
-  const [loading, setLoading] = useState(false)
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null)
   const [cameraLoading, setCameraLoading] = useState(false)
   const [showMealTypeDropdown, setShowMealTypeDropdown] = useState(false)
@@ -126,48 +126,18 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
     }
   }
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     if (images.length === 0) {
       Alert.alert('No images', 'Please add at least one image of your meal')
       return
     }
 
-    try {
-      setLoading(true)
-      await onSubmit(images, selectedMealType)
-
-      // Success! Reset state and close modal
-      setImages([])
-      setSelectedMealType(null)
-      setLoading(false)
-      onClose()
-
-      // Navigate to Today tab after modal closes (with small delay for animation)
-      setTimeout(() => {
-        onSuccess?.()
-      }, 300)
-    } catch (error) {
-      setLoading(false)
-
-      console.error('Error submitting meal:', error)
-      const errorMessage = error instanceof Error ? error.message : 'Failed to log meal'
-
-      // Offer retry or dismiss
-      Alert.alert(
-        'Analysis Failed',
-        errorMessage,
-        [
-          {
-            text: 'Try Again',
-            onPress: () => handleSubmit(), // Retry
-          },
-          {
-            text: 'Cancel',
-            style: 'cancel',
-          },
-        ]
-      )
+    if (isLoading) {
+      return // Prevent double submission
     }
+
+    // Call the mutation - loading/error handling done by parent
+    onSubmit(images, selectedMealType)
   }
 
   const handleClose = () => {
@@ -227,7 +197,7 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                     variant="outline"
                     className="flex-1"
                     onPress={handleCamera}
-                    isDisabled={images.length >= 5 || loading || cameraLoading}
+                    isDisabled={images.length >= 5 || isLoading || cameraLoading}
                   >
                     <ButtonIcon as={Camera} />
                     <ButtonText>{cameraLoading ? 'Opening...' : 'Camera'}</ButtonText>
@@ -237,7 +207,7 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                     variant="outline"
                     className="flex-1"
                     onPress={handleGallery}
-                    isDisabled={images.length >= 5 || loading || cameraLoading}
+                    isDisabled={images.length >= 5 || isLoading || cameraLoading}
                   >
                     <ButtonIcon as={ImageIcon} />
                     <ButtonText>Gallery</ButtonText>
@@ -405,12 +375,12 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
             size="lg"
             className="bg-primary-500"
             onPress={handleSubmit}
-            isDisabled={images.length === 0 || loading}
+            isDisabled={images.length === 0 || isLoading}
           >
-            {loading && <ButtonSpinner />}
-            {!loading && selectedMealType === null && <ButtonIcon as={Sparkles} />}
+            {isLoading && <ButtonSpinner />}
+            {!isLoading && selectedMealType === null && <ButtonIcon as={Sparkles} />}
             <ButtonText>
-              {loading
+              {isLoading
                 ? 'Analyzing...'
                 : selectedMealType
                 ? `Analyze ${selectedMealType.charAt(0).toUpperCase() + selectedMealType.slice(1)}`

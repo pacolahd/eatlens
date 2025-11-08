@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import { Box } from '@/components/ui/box'
 import { VStack } from '@/components/ui/vstack'
@@ -9,8 +9,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ProgressIndicator } from '@/components/onboarding/ProgressIndicator'
 import { useOnboardingStore } from '@/stores/onboardingStore'
 import { useAuthStore } from '@/stores/authStore'
-import { completeOnboarding } from '@/lib/api/onboarding'
-import { posthog } from '@/lib/posthog'
+import { useCompleteOnboarding } from '@/hooks/useOnboarding'
 
 export default function CompleteScreen() {
   const router = useRouter()
@@ -19,15 +18,10 @@ export default function CompleteScreen() {
     selectedGoals,
     notificationsEnabled,
     notificationFrequency,
-    notificationTimes,
-    pushToken,
-    deviceType,
     completeOnboarding: completeOnboardingStore,
   } = useOnboardingStore()
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [retrying, setRetrying] = useState(false)
+  const completeMutation = useCompleteOnboarding()
 
   // Check auth state - redirect to login if not authenticated
   useEffect(() => {
@@ -39,59 +33,14 @@ export default function CompleteScreen() {
 
   // Auto-save onboarding data when screen loads
   useEffect(() => {
-    // Only save if we have a user
-    if (user) {
-      saveOnboardingData()
+    // Only save if we have a user and haven't started the mutation yet
+    if (user && !completeMutation.isPending && !completeMutation.isSuccess && !completeMutation.isError) {
+      completeMutation.mutate()
     }
   }, [user])
 
-  const saveOnboardingData = async () => {
-    try {
-      setLoading(true)
-      setError(null)
-
-      if (!user) {
-        throw new Error('No user found')
-      }
-
-      // Save to database
-      const { success, error: apiError } = await completeOnboarding({
-        userId: user.id,
-        goals: selectedGoals,
-        notificationPreferences: {
-          meal_reminders: notificationsEnabled,
-          frequency: notificationFrequency,
-          times: notificationTimes,
-        },
-        pushToken: pushToken || undefined,
-        deviceType: deviceType || undefined,
-      })
-
-      if (!success || apiError) {
-        throw apiError || new Error('Failed to save onboarding data')
-      }
-
-      // Mark onboarding as completed in store
-      completeOnboardingStore()
-
-      // Track completion
-      posthog.capture('onboarding_completed', {
-        goals_count: selectedGoals.length,
-        reminders_enabled: notificationsEnabled,
-        reminder_frequency: notificationFrequency,
-      })
-
-      setLoading(false)
-    } catch (err) {
-      console.error('Error saving onboarding data:', err)
-      setError(err instanceof Error ? err.message : 'Something went wrong')
-      setLoading(false)
-    }
-  }
-
   const handleRetry = () => {
-    setRetrying(true)
-    saveOnboardingData().finally(() => setRetrying(false))
+    completeMutation.mutate()
   }
 
   const handleContinue = () => {
@@ -136,7 +85,7 @@ export default function CompleteScreen() {
   }
 
   // Loading state while saving onboarding data
-  if (loading) {
+  if (completeMutation.isPending) {
     return (
       <Box className="flex-1 bg-background-0 items-center justify-center px-6">
         <VStack space="lg" className="items-center">
@@ -150,7 +99,7 @@ export default function CompleteScreen() {
   }
 
   // Error state
-  if (error) {
+  if (completeMutation.isError) {
     return (
       <Box className="flex-1 bg-background-0 px-6 py-safe">
         <VStack space="xl" className="flex-1 justify-center">
@@ -169,10 +118,10 @@ export default function CompleteScreen() {
               size="lg"
               className="bg-primary-500"
               onPress={handleRetry}
-              isDisabled={retrying}
+              isDisabled={completeMutation.isPending}
             >
-              {retrying && <ButtonSpinner />}
-              <ButtonText>{retrying ? 'Retrying...' : 'Try Again'}</ButtonText>
+              {completeMutation.isPending && <ButtonSpinner />}
+              <ButtonText>{completeMutation.isPending ? 'Retrying...' : 'Try Again'}</ButtonText>
             </Button>
 
             <Button

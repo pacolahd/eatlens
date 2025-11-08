@@ -204,7 +204,6 @@ export async function getMeals(
       .from('meals')
       .select('*')
       .eq('user_id', userId)
-      .is('deleted_at', null)
       .order('meal_date', { ascending: false })
       .order('created_at', { ascending: false })
 
@@ -255,7 +254,6 @@ export async function getMeal(
       .select('*')
       .eq('id', mealId)
       .eq('user_id', userId)
-      .is('deleted_at', null)
       .single()
 
     if (error) throw error
@@ -308,7 +306,7 @@ export async function updateMeal(
 }
 
 /**
- * Soft delete a meal (sets deleted_at timestamp)
+ * Delete a meal permanently
  */
 export async function deleteMeal(
   mealId: string,
@@ -320,17 +318,14 @@ export async function deleteMeal(
   try {
     const { error } = await supabase
       .from('meals')
-      .update({
-        deleted_at: new Date().toISOString(),
-        updated_by: userId,
-      })
+      .delete()
       .eq('id', mealId)
       .eq('user_id', userId)
 
     if (error) throw error
 
-    // Note: We don't delete images from storage for soft deletes
-    // Images can be cleaned up later with a background job
+    // Note: Images in storage are not deleted immediately
+    // They can be cleaned up with a background job if needed
 
     return { success: true }
   } catch (error) {
@@ -371,7 +366,6 @@ export async function getMealCount(
       .select('*', { count: 'exact', head: true })
       .eq('user_id', userId)
       .eq('meal_date', mealDate)
-      .is('deleted_at', null)
 
     if (error) throw error
 

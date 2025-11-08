@@ -3,27 +3,22 @@ import { View, Alert } from 'react-native'
 import { Tabs } from 'expo-router'
 import { Home, Calendar, TrendingUp, User } from 'lucide-react-native'
 import { useUIStore } from '@/stores/uiStore'
-import { useAuthStore } from '@/stores/authStore'
 import { CameraFAB } from '@/components/navigation/CameraFAB'
 import { CameraModal } from '@/components/camera/CameraModal'
 import { MealReviewModal, type EditedMealData } from '@/components/meal/MealReviewModal'
 import { NonFoodDetectedModal } from '@/components/meal/NonFoodDetectedModal'
-import { updateMealWithAIAnalysis } from '@/lib/api/ai'
-import { analyzeMealWithAI } from '@/lib/api/ai'
+import { useAnalyzeMealImages, useSaveMeal } from '@/hooks/useCreateMeal'
 import { posthog } from '@/lib/posthog'
 import type { ImagePickerAsset } from 'expo-image-picker'
 import type { MealType } from '@/components/camera/CameraModal'
 import type { AIAnalysisResult } from '@/lib/api/ai'
-import type { MealRecord } from '@/lib/api/meals'
-import * as Crypto from 'expo-crypto'
-import { supabase } from '@/lib/supabase'
-import { optimizeImage, generateImagePath, validateImageSize } from '@/lib/utils/imageUtils'
 
 export default function AppLayout() {
   const colorMode = useUIStore((state) => state.colorMode)
-  const triggerTodayRefresh = useUIStore((state) => state.triggerTodayRefresh)
   const isDark = colorMode === 'dark'
-  const user = useAuthStore((state) => state.user)
+
+  const analyzeMeal = useAnalyzeMealImages()
+  const saveMeal = useSaveMeal()
 
   const [cameraModalVisible, setCameraModalVisible] = useState(false)
   const [reviewModalVisible, setReviewModalVisible] = useState(false)
@@ -31,9 +26,9 @@ export default function AppLayout() {
   const [currentImages, setCurrentImages] = useState<ImagePickerAsset[]>([])
   const [currentMealTypeHint, setCurrentMealTypeHint] = useState<MealType | null>(null)
   const [aiResult, setAIResult] = useState<AIAnalysisResult | null>(null)
-  const [uploadedImagePaths, setUploadedImagePaths] = useState<string[]>([])
-  const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>([])
-  const [tempMealId, setTempMealId] = useState<string>('')
+  const [uploadedData, setUploadedData] = useState<{ urls: string[]; paths: string[] } | null>(
+    null
+  )
 
   const handleOpenCamera = () => {
     setCameraModalVisible(true)
@@ -43,186 +38,73 @@ export default function AppLayout() {
     setCameraModalVisible(false)
   }
 
-  const handleSubmitMeal = async (images: ImagePickerAsset[], mealType: MealType | null) => {
-    if (!user) {
-      Alert.alert('Error', 'You must be logged in to log meals')
-      return
-    }
-
+  const handleSubmitMeal = (images: ImagePickerAsset[], mealType: MealType | null) => {
     // Store current state
     setCurrentImages(images)
     setCurrentMealTypeHint(mealType)
 
-    // Generate temporary meal ID for image upload
-    const mealId = Crypto.randomUUID()
-    setTempMealId(mealId)
+    // Run mutation: upload images + AI analysis
+    analyzeMeal.mutate(
+      { images, mealType },
+      {
+        onSuccess: ({ aiResult, uploadedData }) => {
+          // Close camera modal
+          setCameraModalVisible(false)
 
-    // Upload images to storage
-    const uploadResults = await Promise.all(
-      images.map(async (image, index) => {
-        try {
-          // Optimize image
-          const optimizedUri = await optimizeImage(image.uri)
+          // Store results
+          setAIResult(aiResult)
+          setUploadedData(uploadedData)
 
-          // Generate storage path
-          const path = generateImagePath(user.id, mealId, index)
+          // Check if AI detected non-food
+          const isFood = aiResult.quality_assessment?.is_food ?? true
 
-          // Read file as array buffer
-          const response = await fetch(optimizedUri)
-          const arrayBuffer = await response.arrayBuffer()
+          if (!isFood) {
+            // Non-food detected! Show non-food modal
+            setNonFoodModalVisible(true)
 
-          // Validate size
-          if (!validateImageSize(arrayBuffer.byteLength)) {
-            console.error('Image too large:', arrayBuffer.byteLength)
-            return null
-          }
-
-          // Upload to Supabase Storage
-          const { data, error } = await supabase.storage
-            .from('meal-images')
-            .upload(path, arrayBuffer, {
-              contentType: 'image/jpeg',
-              upsert: false,
+            posthog.capture('non_food_detected', {
+              confidence: aiResult.confidence,
+              quality_issues: aiResult.quality_assessment?.quality_issues,
             })
-
-          if (error) {
-            console.error('Error uploading image:', error)
-            return null
+          } else {
+            // Success! Show review modal
+            setReviewModalVisible(true)
           }
-
-          // Get signed URL
-          const { data: urlData, error: urlError } = await supabase.storage
-            .from('meal-images')
-            .createSignedUrl(path, 31536000) // 1 year
-
-          if (urlError) {
-            console.error('Error creating signed URL:', urlError)
-            return null
-          }
-
-          return { url: urlData.signedUrl, path: data.path }
-        } catch (error) {
-          console.error('Error processing image:', error)
-          return null
-        }
-      })
+        },
+        onError: (error) => {
+          Alert.alert('Error', error.message || 'Failed to analyze meal. Please try again.')
+          // Don't close camera modal on error - user can retry
+        },
+      }
     )
-
-    const successfulUploads = uploadResults.filter((r) => r !== null) as { url: string; path: string }[]
-
-    if (successfulUploads.length === 0) {
-      throw new Error('Failed to upload images')
-    }
-
-    const imagePaths = successfulUploads.map((r) => r.path)
-    const imageUrls = successfulUploads.map((r) => r.url)
-
-    setUploadedImagePaths(imagePaths)
-    setUploadedImageUrls(imageUrls)
-
-    // Run AI analysis with optional meal type hint
-    const analysisResult = await analyzeMealWithAI({
-      mealId,
-      userId: user.id,
-      imagePaths,
-      mealTypeHint: mealType,
-    })
-
-    if (!analysisResult.success || !analysisResult.data) {
-      posthog.capture('ai_analysis_failed', {
-        temp_meal_id: mealId,
-        error: analysisResult.error?.message,
-      })
-      throw new Error(analysisResult.error?.message || 'AI analysis failed')
-    }
-
-    // Store AI result
-    setAIResult(analysisResult.data)
-
-    // Check if AI detected non-food
-    const isFood = analysisResult.data.quality_assessment?.is_food ?? true
-
-    if (!isFood) {
-      // Non-food detected! Show non-food modal instead of review modal
-      setCameraModalVisible(false)
-      setNonFoodModalVisible(true)
-
-      posthog.capture('non_food_detected', {
-        temp_meal_id: mealId,
-        confidence: analysisResult.data.confidence,
-        quality_issues: analysisResult.data.quality_assessment?.quality_issues,
-      })
-    } else {
-      // Success! Show review modal with AI results
-      setCameraModalVisible(false)
-      setReviewModalVisible(true)
-
-      posthog.capture('ai_analysis_completed', {
-        temp_meal_id: mealId,
-        confidence: analysisResult.data.confidence,
-        healthiness: analysisResult.data.healthiness,
-      })
-    }
   }
 
-  const handleSaveFromReview = async (editedData: EditedMealData) => {
-    if (!user) return
-
-    try {
-      // Create meal record in database with edited data
-      const { data, error } = await supabase
-        .from('meals')
-        .insert({
-          user_id: user.id,
-          meal_type: editedData.meal_type,
-          meal_date: new Date().toISOString().split('T')[0],
-          name: editedData.name,
-          description: editedData.description,
-          ingredients: editedData.ingredients,
-          cuisine: editedData.cuisine,
-          healthiness: editedData.healthiness,
-          notes: editedData.notes,
-          image_urls: uploadedImageUrls,
-          primary_image_url: uploadedImageUrls[0],
-          image_metadata: {
-            count: uploadedImageUrls.length,
-            paths: uploadedImagePaths,
-            uploadedAt: new Date().toISOString(),
-          },
-          confidence: aiResult?.confidence,
-          ai_reasoning: aiResult?.reasoning,
-          quality_assessment: aiResult?.quality_assessment,
-          ai_attempted: true,
-          ai_failed: false,
-        })
-        .select()
-        .single()
-
-      if (error) throw error
-
-      // Success!
-      posthog.capture('meal_saved', {
-        meal_id: data.id,
-        meal_type: editedData.meal_type,
-        image_count: uploadedImageUrls.length,
-        user_edited: JSON.stringify(editedData) !== JSON.stringify(aiResult),
-      })
-
-      // Reset state and close modals
-      setReviewModalVisible(false)
-      setCurrentImages([])
-      setCurrentMealTypeHint(null)
-      setAIResult(null)
-      setUploadedImagePaths([])
-      setUploadedImageUrls([])
-      setTempMealId('')
-
-      // Trigger refresh
-      triggerTodayRefresh()
-    } catch (error) {
-      console.error('Error saving meal:', error)
-      Alert.alert('Error', 'Failed to save meal. Please try again.')
+  const handleSaveFromReview = (editedData: EditedMealData) => {
+    if (!aiResult || !uploadedData) {
+      Alert.alert('Error', 'Missing meal data. Please try again.')
+      return
     }
+
+    saveMeal.mutate(
+      {
+        mealData: editedData,
+        uploadedData,
+        aiResult,
+      },
+      {
+        onSuccess: () => {
+          // Reset state and close modals
+          setReviewModalVisible(false)
+          setCurrentImages([])
+          setCurrentMealTypeHint(null)
+          setAIResult(null)
+          setUploadedData(null)
+        },
+        onError: (error) => {
+          Alert.alert('Error', error.message || 'Failed to save meal. Please try again.')
+        },
+      }
+    )
   }
 
   const handleRetake = () => {
@@ -248,9 +130,7 @@ export default function AppLayout() {
             setCurrentImages([])
             setCurrentMealTypeHint(null)
             setAIResult(null)
-            setUploadedImagePaths([])
-            setUploadedImageUrls([])
-            setTempMealId('')
+            setUploadedData(null)
           },
         },
       ]
@@ -265,9 +145,7 @@ export default function AppLayout() {
     // Clear AI result since we're retaking
     setAIResult(null)
 
-    posthog.capture('non_food_retake', {
-      temp_meal_id: tempMealId,
-    })
+    posthog.capture('non_food_retake')
   }
 
   const handleSaveAnywayFromNonFood = () => {
@@ -300,9 +178,7 @@ export default function AppLayout() {
     setAIResult(manualEntryResult)
     setReviewModalVisible(true)
 
-    posthog.capture('non_food_save_anyway', {
-      temp_meal_id: tempMealId,
-    })
+    posthog.capture('non_food_save_anyway')
   }
 
   const handleCloseNonFood = () => {
@@ -319,9 +195,7 @@ export default function AppLayout() {
             setCurrentImages([])
             setCurrentMealTypeHint(null)
             setAIResult(null)
-            setUploadedImagePaths([])
-            setUploadedImageUrls([])
-            setTempMealId('')
+            setUploadedData(null)
           },
         },
       ]
@@ -384,6 +258,7 @@ export default function AppLayout() {
         onClose={handleCloseCamera}
         onSubmit={handleSubmitMeal}
         onSuccess={handleMealSuccess}
+        isLoading={analyzeMeal.isPending}
       />
 
       {/* Meal Review Modal */}
