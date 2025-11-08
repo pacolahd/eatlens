@@ -22,6 +22,7 @@ interface MealReviewModalProps {
 }
 
 export interface EditedMealData {
+  name: string
   description: string
   meal_type: MealType
   ingredients: string[]
@@ -63,6 +64,7 @@ export function MealReviewModal({
   onClose,
 }: MealReviewModalProps) {
   // Editable fields
+  const [name, setName] = useState(aiResult?.name || '')
   const [description, setDescription] = useState(aiResult?.description || '')
   const [mealType, setMealType] = useState<MealType>(aiResult?.meal_type || userMealTypeHint || 'lunch')
   const [ingredients, setIngredients] = useState<string[]>(aiResult?.ingredients || [])
@@ -80,6 +82,7 @@ export function MealReviewModal({
   // Reset states when modal opens with new data
   useEffect(() => {
     if (visible && aiResult) {
+      setName(aiResult.name || '')
       setDescription(aiResult.description || '')
       setMealType(aiResult.meal_type || userMealTypeHint || 'lunch')
       setIngredients(aiResult.ingredients || [])
@@ -120,6 +123,7 @@ export function MealReviewModal({
 
   const handleSave = () => {
     onSave({
+      name,
       description,
       meal_type: mealType,
       ingredients,
@@ -196,6 +200,17 @@ export function MealReviewModal({
                   </Text>
                 </Box>
               )}
+
+              {/* Name */}
+              <VStack space="sm">
+                <Text className="font-semibold text-typography-900">Meal Name</Text>
+                <TextInput
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="E.g., Grilled Chicken Caesar Salad"
+                  className="bg-background-50 border border-background-300 rounded-lg p-3 text-typography-900"
+                />
+              </VStack>
 
               {/* Description */}
               <VStack space="sm">

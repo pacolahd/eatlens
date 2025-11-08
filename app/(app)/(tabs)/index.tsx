@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { ScrollView, RefreshControl, Image, Pressable } from 'react-native'
+import { ScrollView, RefreshControl, Image, Pressable, Alert } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { Box } from '@/components/ui/box'
 import { VStack } from '@/components/ui/vstack'
@@ -10,8 +10,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { Flame, Utensils } from 'lucide-react-native'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
-import { getTodayMeals } from '@/lib/api/meals'
+import { getTodayMeals, deleteMeal } from '@/lib/api/meals'
 import type { MealRecord } from '@/lib/api/meals'
+import { MealDetailModal } from '@/components/meal/MealDetailModal'
 
 export default function TodayScreen() {
   const user = useAuthStore((state) => state.user)
@@ -19,6 +20,8 @@ export default function TodayScreen() {
   const [meals, setMeals] = useState<MealRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [detailModalVisible, setDetailModalVisible] = useState(false)
+  const [selectedMeal, setSelectedMeal] = useState<MealRecord | null>(null)
 
   const today = new Date()
   const dateString = today.toLocaleDateString('en-US', {
@@ -52,6 +55,24 @@ export default function TodayScreen() {
     setRefreshing(true)
     await fetchMeals()
     setRefreshing(false)
+  }
+
+  const handleDeleteMeal = async (mealId: string) => {
+    if (!user) return
+
+    try {
+      const { success } = await deleteMeal(mealId, user.id)
+      if (success) {
+        setDetailModalVisible(false)
+        setSelectedMeal(null)
+        await fetchMeals() // Refresh the list
+      } else {
+        Alert.alert('Error', 'Failed to delete meal. Please try again.')
+      }
+    } catch (error) {
+      console.error('Error deleting meal:', error)
+      Alert.alert('Error', 'Failed to delete meal. Please try again.')
+    }
   }
 
   // Fetch meals on mount and when screen comes into focus
@@ -165,7 +186,13 @@ export default function TodayScreen() {
 
             {/* Meal Cards */}
             {meals.map((meal) => (
-              <Pressable key={meal.id}>
+              <Pressable
+                key={meal.id}
+                onPress={() => {
+                  setSelectedMeal(meal)
+                  setDetailModalVisible(true)
+                }}
+              >
                 <Box className="bg-background-50 rounded-2xl overflow-hidden border border-background-300">
                   {/* Meal Image */}
                   <Image
@@ -179,7 +206,7 @@ export default function TodayScreen() {
                     <VStack space="sm">
                       <HStack className="items-center justify-between">
                         <Text className="font-semibold text-typography-900 text-lg">
-                          {formatMealType(meal.meal_type)}
+                          {meal.name || formatMealType(meal.meal_type)}
                         </Text>
                         <Text size="sm" className="text-typography-600">
                           {formatTime(meal.created_at)}
@@ -226,6 +253,22 @@ export default function TodayScreen() {
           )}
         </VStack>
       </Box>
+
+      {/* Meal Detail Modal */}
+      <MealDetailModal
+        visible={detailModalVisible}
+        meal={selectedMeal}
+        onClose={() => {
+          setDetailModalVisible(false)
+          setSelectedMeal(null)
+        }}
+        onDelete={handleDeleteMeal}
+        onEdit={(mealId) => {
+          // TODO: Implement edit functionality
+          console.log('Edit meal:', mealId)
+          Alert.alert('Coming Soon', 'Edit functionality will be available soon!')
+        }}
+      />
     </ScrollView>
   )
 }

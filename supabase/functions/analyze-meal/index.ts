@@ -25,6 +25,7 @@ const corsHeaders = {
 
 // AI Response Interface
 interface AIAnalysisResponse {
+  name: string
   description: string
   meal_type: 'breakfast' | 'lunch' | 'dinner' | 'snack'
   ingredients: string[]
@@ -325,14 +326,14 @@ serve(async (req) => {
       )
     }
 
-    // Only require description and ingredients if it's actually food
-    if (isFood && (!analysis.description || !analysis.ingredients)) {
-      console.error('Incomplete AI response (missing description or ingredients for food):', analysis)
+    // Only require name, description and ingredients if it's actually food
+    if (isFood && (!analysis.name || !analysis.description || !analysis.ingredients)) {
+      console.error('Incomplete AI response (missing name, description or ingredients for food):', analysis)
       return new Response(
         JSON.stringify({
           error: 'validation_error',
           code: 'INCOMPLETE_AI_RESPONSE',
-          message: 'AI response is missing required fields for food items',
+          message: 'AI response is missing required fields for food items (name, description, or ingredients)',
           details: { analysis },
         } as ErrorResponse),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -379,7 +380,8 @@ function buildSingleImagePrompt(mealTypeHint?: string): string {
 Return ONLY valid JSON (no markdown, no code blocks) in this exact format:
 
 {
-  "description": "Brief, appetizing 1-2 sentence description of the meal",
+  "name": "Concise, appetizing meal name (3-8 words, e.g., 'Grilled Chicken Caesar Salad', 'Avocado Toast with Eggs')",
+  "description": "Brief 1-2 sentence description providing context about ingredients and preparation",
   "meal_type": "breakfast|lunch|dinner|snack",
   "ingredients": ["ingredient1", "ingredient2", ...],
   "cuisine": "Cuisine type (e.g., Italian, Mexican, Asian, American, etc.)",
@@ -399,12 +401,15 @@ Return ONLY valid JSON (no markdown, no code blocks) in this exact format:
 }
 
 Guidelines:
+- name: Should be a concise, specific title for the dish (like a menu item name)
+- description: Provide more detailed context about ingredients, preparation, presentation
 - confidence: 0.0-1.0 (0.7+ is high, 0.3-0.7 is medium, <0.3 is low)
 - Be specific with ingredients (e.g., "grilled chicken breast" not just "chicken")
 - For healthiness, consider: cooking method, ingredient quality, portion size, nutritional balance
 - If image quality is poor, reflect that in confidence score and quality_assessment
 - If this is NOT food, set is_food: false and use these minimal values:
-  - description: "Not a food item"
+  - name: "Not a Food Item"
+  - description: "This image does not appear to contain food"
   - ingredients: []
   - meal_type: "snack"
   - cuisine: "Unknown"
@@ -430,7 +435,8 @@ Provide ONE comprehensive analysis combining insights from ALL images.
 Return ONLY valid JSON (no markdown, no code blocks) in this exact format:
 
 {
-  "description": "Brief, appetizing 1-2 sentence description of the meal",
+  "name": "Concise, appetizing meal name (3-8 words, e.g., 'Grilled Chicken Caesar Salad', 'Avocado Toast with Eggs')",
+  "description": "Brief 1-2 sentence description providing context about ingredients and preparation",
   "meal_type": "breakfast|lunch|dinner|snack",
   "ingredients": ["ingredient1", "ingredient2", ...],
   "cuisine": "Cuisine type (e.g., Italian, Mexican, Asian, American, etc.)",
@@ -450,8 +456,10 @@ Return ONLY valid JSON (no markdown, no code blocks) in this exact format:
 }
 
 Guidelines:
+- name: Should be a concise, specific title for the dish (like a menu item name)
+- description: Provide more detailed context about ingredients, preparation, presentation
 - COMBINE ingredients seen across ALL photos - multiple angles reveal more details
-- Use the CLEAREST view for meal description
+- Use the CLEAREST view for meal description and name
 - HIGHER confidence due to multiple perspectives (typically 0.1-0.2 higher than single image)
 - In reasoning.ingredient_identification, mention how different angles helped
 - Average the image quality across all photos
@@ -459,7 +467,8 @@ Guidelines:
 - Be specific with ingredients (e.g., "grilled chicken breast" not just "chicken")
 - For healthiness, consider: cooking method, ingredient quality, portion size, nutritional balance
 - If this is NOT food, set is_food: false and use these minimal values:
-  - description: "Not a food item"
+  - name: "Not a Food Item"
+  - description: "This image does not appear to contain food"
   - ingredients: []
   - meal_type: "snack"
   - cuisine: "Unknown"

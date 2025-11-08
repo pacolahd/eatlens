@@ -18,6 +18,7 @@ export interface MealRecord {
   updated_at: string
   meal_type: string
   meal_date: string
+  name: string | null
   description: string | null
   ingredients: string[]
   cuisine: string | null

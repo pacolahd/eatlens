@@ -8,6 +8,7 @@ export interface AnalyzeMealInput {
 }
 
 export interface AIAnalysisResult {
+  name: string
   description: string
   meal_type: 'breakfast' | 'lunch' | 'dinner' | 'snack'
   ingredients: string[]

@@ -176,6 +176,7 @@ export default function AppLayout() {
           user_id: user.id,
           meal_type: editedData.meal_type,
           meal_date: new Date().toISOString().split('T')[0],
+          name: editedData.name,
           description: editedData.description,
           ingredients: editedData.ingredients,
           cuisine: editedData.cuisine,
@@ -276,6 +277,7 @@ export default function AppLayout() {
 
     // Create minimal AI result for manual entry
     const manualEntryResult: AIAnalysisResult = {
+      name: '',
       description: '',
       meal_type: currentMealTypeHint || 'snack',
       ingredients: [],
