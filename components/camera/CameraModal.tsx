@@ -248,13 +248,17 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
               {images.length > 0 && (
                 <VStack space="md">
                   <Text className="font-semibold text-typography-900">Preview</Text>
-                  <Box>
+                  <Box className="flex-row flex-wrap gap-2">
                     {images.map((image, index) => (
-                      <Box key={index} className="mb-3">
+                      <Box
+                        key={index}
+                        style={{ width: images.length === 1 ? '100%' : '48%' }}
+                        className="mb-2"
+                      >
                         <Box className="relative rounded-xl overflow-hidden bg-background-100">
                           <Image
                             source={{ uri: image.uri }}
-                            style={{ width: '100%', height: 200 }}
+                            style={{ width: '100%', height: images.length === 1 ? 200 : 150 }}
                             resizeMode="cover"
                           />
                           {/* Remove Button */}
