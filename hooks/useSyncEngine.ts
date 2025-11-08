@@ -9,20 +9,31 @@ import {
 } from '@/lib/offline-queue'
 import { checkIfNetworkError } from '@/lib/utils/errorUtils'
 import { cleanupPermanentImages } from '@/lib/utils/imageUtils'
+import { usePendingReviewStore } from '@/stores/pendingReviewStore'
 
 /**
  * Sync engine that processes offline mutation queue when network returns
  * Handles automatic retry with exponential backoff
  */
 export function useSyncEngine() {
-  const isOnline = useNetworkStore((state) => state.isOnline)
+  const isOnline = useNetworkStore((state) => !state.isOffline)
   const [processing, setProcessing] = useState(false)
   const [queueCount, setQueueCount] = useState(0)
   const processingRef = useRef(false) // Prevent concurrent processing
 
-  // Get mutation hooks (but don't call them yet)
+  // Track previous online state to detect transitions
+  const prevOnlineRef = useRef(isOnline)
+  const hasProcessedRef = useRef(false) // Prevent re-processing on same online session
+
+  // Get mutation hooks - store in refs for stable references
   const analyzeMutation = useAnalyzeMealImages()
   const saveMutation = useSaveMeal()
+  const analyzeMutationRef = useRef(analyzeMutation)
+  const saveMutationRef = useRef(saveMutation)
+
+  // Keep refs updated
+  analyzeMutationRef.current = analyzeMutation
+  saveMutationRef.current = saveMutation
 
   /**
    * Calculate exponential backoff delay
@@ -47,25 +58,31 @@ export function useSyncEngine() {
           // Type assertion for analyze-meal data
           const data = item.data as AnalyzeMealData
 
-          // Call analyze mutation (mutateAsync waits for result)
-          await analyzeMutation.mutateAsync({
+          // Call analyze mutation using ref (mutateAsync waits for result)
+          const result = await analyzeMutationRef.current.mutateAsync({
             images: data.images,
             mealType: data.mealType,
             manualNotes: data.manualNotes,
           })
 
-          // Success! Mutation will handle cleanup of Supabase images
-          // We need to cleanup permanent local images
-          await cleanupPermanentImages(data.images)
+          // Success! Store for user review
+          usePendingReviewStore.getState().addPendingReview({
+            queueId: item.id,
+            aiResult: result.aiResult,
+            uploadedData: result.uploadedData,
+            images: data.images,
+            mealType: data.mealType || 'lunch',
+            manualNotes: data.manualNotes,
+          })
 
-          console.log('✅ Analyze mutation succeeded:', item.id)
+          console.log('✅ Analyze mutation succeeded, pending user review:', item.id)
           return true
         } else if (item.type === 'save-meal') {
           // Type assertion for save-meal data
           const data = item.data as SaveMealData
 
-          // Call save mutation
-          await saveMutation.mutateAsync({
+          // Call save mutation using ref
+          await saveMutationRef.current.mutateAsync({
             mealData: data.mealData,
             uploadedData: data.uploadedData,
             aiResult: data.aiResult,
@@ -109,7 +126,7 @@ export function useSyncEngine() {
         return false
       }
     },
-    [analyzeMutation, saveMutation]
+    [] // No dependencies - stable reference using refs
   )
 
   /**
@@ -136,7 +153,7 @@ export function useSyncEngine() {
 
       for (const item of sorted) {
         // Check if still online before each item
-        if (!useNetworkStore.getState().isOnline) {
+        if (useNetworkStore.getState().isOffline) {
           console.log('Network lost during processing, stopping queue')
           break
         }
@@ -168,9 +185,9 @@ export function useSyncEngine() {
       processingRef.current = false
       setProcessing(false)
 
-      // Update queue count
+      // Update queue count only if changed
       const count = await offlineQueue.getQueueCount()
-      setQueueCount(count)
+      setQueueCount((prev) => (prev !== count ? count : prev))
     }
   }, [isOnline, processMutation])
 
@@ -254,16 +271,30 @@ export function useSyncEngine() {
   }, [])
 
   /**
-   * Auto-process queue when network returns
+   * Auto-process queue ONLY when transitioning from offline to online
    */
   useEffect(() => {
-    if (isOnline && !processingRef.current) {
-      // Small delay to let network stabilize
+    const wasOffline = !prevOnlineRef.current
+    const isNowOnline = isOnline
+
+    // Only process on offline → online transition
+    if (wasOffline && isNowOnline && !hasProcessedRef.current) {
+      console.log('🔄 Network restored, processing queue...')
+      hasProcessedRef.current = true
+
       const timer = setTimeout(() => {
         processQueue()
       }, 1000)
 
       return () => clearTimeout(timer)
+    }
+
+    // Update prev state
+    prevOnlineRef.current = isOnline
+
+    // Reset processed flag when going offline
+    if (!isOnline) {
+      hasProcessedRef.current = false
     }
   }, [isOnline, processQueue])
 
@@ -272,6 +303,15 @@ export function useSyncEngine() {
    */
   useEffect(() => {
     offlineQueue.getQueueCount().then(setQueueCount)
+  }, [])
+
+  /**
+   * Refresh queue count from AsyncStorage
+   * Call this after manually adding items to queue
+   */
+  const refreshQueueCount = useCallback(async () => {
+    const count = await offlineQueue.getQueueCount()
+    setQueueCount(count)
   }, [])
 
   return {
@@ -289,5 +329,7 @@ export function useSyncEngine() {
     clearQueue,
     /** Process queue (called automatically when online) */
     processQueue,
+    /** Refresh queue count from storage */
+    refreshQueueCount,
   }
 }

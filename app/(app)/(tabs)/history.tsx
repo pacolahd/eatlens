@@ -7,14 +7,19 @@ import { HStack } from '@/components/ui/hstack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useSyncEngine } from '@/hooks/useSyncEngine'
+import { usePendingReviewStore } from '@/stores/pendingReviewStore'
+import { useReviewContext } from '@/contexts/ReviewContext'
 import { offlineQueue } from '@/lib/offline-queue'
 import { QueuedMealsSection } from '@/components/queue/QueuedMealsSection'
+import { ReadyToReviewCard } from '@/components/queue/ReadyToReviewCard'
 import { SavedMealsList } from '@/components/meal/SavedMealsList'
 import type { QueuedMutation } from '@/lib/offline-queue'
 
 // Pending Tab Scene
 function PendingMealsTab() {
   const { isProcessing, manualSync, retryMutation, removeMutation } = useSyncEngine()
+  const pendingReview = usePendingReviewStore((state) => state.pendingReview)
+  const { openReview } = useReviewContext()
   const [queue, setQueue] = useState<QueuedMutation[]>([])
   const [refreshing, setRefreshing] = useState(false)
 
@@ -56,13 +61,36 @@ function PendingMealsTab() {
       }
     >
       <Box className="px-6 py-4">
-        <QueuedMealsSection
-          queue={queue}
-          isProcessing={isProcessing}
-          onRetry={handleRetry}
-          onDelete={handleDelete}
-          onManualSync={manualSync}
-        />
+        <VStack space="lg">
+          {/* Ready to Review Section */}
+          {pendingReview && (
+            <VStack space="md">
+              <Heading size="md" className="text-typography-900">
+                Ready to Review
+              </Heading>
+              <ReadyToReviewCard
+                pendingReview={pendingReview}
+                onPress={openReview}
+              />
+            </VStack>
+          )}
+
+          {/* Processing Queue Section */}
+          {queue.length > 0 && (
+            <VStack space="md">
+              <Heading size="md" className="text-typography-900">
+                Processing
+              </Heading>
+              <QueuedMealsSection
+                queue={queue}
+                isProcessing={isProcessing}
+                onRetry={handleRetry}
+                onDelete={handleDelete}
+                onManualSync={manualSync}
+              />
+            </VStack>
+          )}
+        </VStack>
       </Box>
     </ScrollView>
   )
@@ -81,6 +109,10 @@ const renderScene = SceneMap({
 export default function HistoryScreen() {
   const layout = useWindowDimensions()
   const { queueCount } = useSyncEngine()
+  const pendingReview = usePendingReviewStore((state) => state.pendingReview)
+
+  // Check if there are any pending items (queue OR ready-to-review)
+  const hasPendingItems = queueCount > 0 || pendingReview !== null
 
   const [index, setIndex] = useState(0)
   const [routes] = useState([
@@ -106,7 +138,7 @@ export default function HistoryScreen() {
             >
               {route.title}
             </Text>
-            {route.key === 'pending' && queueCount > 0 && (
+            {route.key === 'pending' && hasPendingItems && (
               <Box
                 style={{
                   backgroundColor: '#3b82f6',
@@ -124,7 +156,7 @@ export default function HistoryScreen() {
                     textAlign: 'center',
                   }}
                 >
-                  {queueCount}
+                  {queueCount + (pendingReview ? 1 : 0)}
                 </Text>
               </Box>
             )}
@@ -134,6 +166,29 @@ export default function HistoryScreen() {
     </Box>
   )
 
+  // Conditional rendering: show simple view when no pending items
+  if (!hasPendingItems) {
+    return (
+      <View className="flex-1 bg-background-0">
+        {/* Header */}
+        <Box className="px-6 pt-safe pb-4">
+          <VStack space="sm" className="pt-4">
+            <Heading size="3xl" className="text-typography-900">
+              History
+            </Heading>
+            <Text className="text-typography-700">
+              View your saved meals
+            </Text>
+          </VStack>
+        </Box>
+
+        {/* Simple Saved Meals List */}
+        <SavedMealsList />
+      </View>
+    )
+  }
+
+  // Show tabbed view when there are pending meals
   return (
     <View className="flex-1 bg-background-0">
       {/* Header */}

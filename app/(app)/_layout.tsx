@@ -8,9 +8,12 @@ import { CameraFAB } from '@/components/navigation/CameraFAB'
 import { CameraModal } from '@/components/camera/CameraModal'
 import { MealReviewModal, type EditedMealData } from '@/components/meal/MealReviewModal'
 import { NonFoodDetectedModal } from '@/components/meal/NonFoodDetectedModal'
+import { PendingReviewBanner } from '@/components/review/PendingReviewBanner'
 import { NetworkStatusBar } from '@/components/NetworkStatusBar'
 import { useAnalyzeMealImages, useSaveMeal } from '@/hooks/useCreateMeal'
 import { useSyncEngine } from '@/hooks/useSyncEngine'
+import { usePendingReviewStore } from '@/stores/pendingReviewStore'
+import { ReviewContext } from '@/contexts/ReviewContext'
 import { offlineQueue } from '@/lib/offline-queue'
 import { checkIfNetworkError } from '@/lib/utils/errorUtils'
 import { copyImagesToPermanentStorage, cleanupPermanentImages } from '@/lib/utils/imageUtils'
@@ -26,7 +29,7 @@ export default function AppLayout() {
 
   const analyzeMeal = useAnalyzeMealImages()
   const saveMeal = useSaveMeal()
-  const { queueCount } = useSyncEngine()
+  const { queueCount, refreshQueueCount } = useSyncEngine()
 
   const [cameraModalVisible, setCameraModalVisible] = useState(false)
   const [reviewModalVisible, setReviewModalVisible] = useState(false)
@@ -109,6 +112,9 @@ export default function AppLayout() {
               status: 'pending',
             })
 
+            // Refresh queue count to sync hook state
+            await refreshQueueCount()
+
             Alert.alert(
               'Queued for Upload',
               `Your meal has been saved locally and will upload when you reconnect. ${queueCount + 1} meal${queueCount + 1 === 1 ? '' : 's'} in queue.`,
@@ -160,7 +166,16 @@ export default function AppLayout() {
         aiResult,
       },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
+          // Check if this was from a pending review
+          const pending = usePendingReviewStore.getState().pendingReview
+          if (pending) {
+            // Cleanup permanent images from background processing
+            await cleanupPermanentImages(pending.images)
+            // Clear pending review
+            usePendingReviewStore.getState().clearPendingReview()
+          }
+
           // Reset state and close modals
           setReviewModalVisible(false)
           setCurrentImages([])
@@ -189,6 +204,9 @@ export default function AppLayout() {
               maxAttempts: 3,
               status: 'pending',
             })
+
+            // Refresh queue count to sync hook state
+            await refreshQueueCount()
 
             Alert.alert(
               'Queued for Saving',
@@ -240,7 +258,16 @@ export default function AppLayout() {
         {
           text: 'Discard',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
+            // Check if this was from a pending review
+            const pending = usePendingReviewStore.getState().pendingReview
+            if (pending) {
+              // Cleanup permanent images from background processing
+              await cleanupPermanentImages(pending.images)
+              // Clear pending review
+              usePendingReviewStore.getState().clearPendingReview()
+            }
+
             setReviewModalVisible(false)
             setCurrentImages([])
             setCurrentMealTypeHint(null)
@@ -321,82 +348,107 @@ export default function AppLayout() {
     // This is now handled in handleSaveFromReview
   }
 
+  const handleReviewPending = () => {
+    // Get pending review from store
+    const pending = usePendingReviewStore.getState().pendingReview
+
+    if (!pending) {
+      return
+    }
+
+    // Populate state with pending review data
+    setCurrentImages(pending.images)
+    setCurrentMealTypeHint(pending.mealType)
+    setAIResult(pending.aiResult)
+    setUploadedData(pending.uploadedData)
+
+    // Open review modal
+    setReviewModalVisible(true)
+
+    posthog.capture('pending_review_opened', {
+      queue_id: pending.queueId,
+    })
+  }
+
   return (
-    <View style={{ flex: 1 }}>
-      <NetworkStatusBar />
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: isDark ? '#10b981' : '#059669',
-          tabBarInactiveTintColor: isDark ? '#9ca3af' : '#6b7280',
-          tabBarStyle: {
-            backgroundColor: isDark ? '#1f2937' : '#ffffff',
-            borderTopColor: isDark ? '#374151' : '#e5e7eb',
-          },
-        }}
-      >
-        <Tabs.Screen
-          name="(tabs)/index"
-          options={{
-            title: 'Today',
-            tabBarIcon: ({ color, size }) => <Home size={size} color={color} />,
+    <ReviewContext.Provider value={{ openReview: handleReviewPending }}>
+      <View style={{ flex: 1 }}>
+        <NetworkStatusBar />
+        <PendingReviewBanner onReviewNow={handleReviewPending} />
+        <Tabs
+          screenOptions={{
+            headerShown: false,
+            tabBarActiveTintColor: isDark ? '#10b981' : '#059669',
+            tabBarInactiveTintColor: isDark ? '#9ca3af' : '#6b7280',
+            tabBarStyle: {
+              backgroundColor: isDark ? '#1f2937' : '#ffffff',
+              borderTopColor: isDark ? '#374151' : '#e5e7eb',
+            },
           }}
-        />
-        <Tabs.Screen
-          name="(tabs)/history"
-          options={{
-            title: 'History',
-            tabBarIcon: ({ color, size }) => <Calendar size={size} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="(tabs)/insights"
-          options={{
-            title: 'Insights',
-            tabBarIcon: ({ color, size }) => <TrendingUp size={size} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="(tabs)/profile"
-          options={{
-            title: 'Profile',
-            tabBarIcon: ({ color, size }) => <User size={size} color={color} />,
-          }}
-        />
-      </Tabs>
+        >
+          <Tabs.Screen
+            name="(tabs)/index"
+            options={{
+              title: 'Today',
+              tabBarIcon: ({ color, size }) => <Home size={size} color={color} />,
+            }}
+          />
+          <Tabs.Screen
+            name="(tabs)/history"
+            options={{
+              title: 'History',
+              tabBarIcon: ({ color, size }) => <Calendar size={size} color={color} />,
+            }}
+          />
+          <Tabs.Screen
+            name="(tabs)/insights"
+            options={{
+              title: 'Insights',
+              tabBarIcon: ({ color, size }) => <TrendingUp size={size} color={color} />,
+            }}
+          />
+          <Tabs.Screen
+            name="(tabs)/profile"
+            options={{
+              title: 'Profile',
+              tabBarIcon: ({ color, size }) => <User size={size} color={color} />,
+            }}
+          />
+        </Tabs>
 
-      {/* Floating Camera Button */}
-      <CameraFAB onPress={handleOpenCamera} />
+        {/* Floating Camera Button */}
+        <CameraFAB onPress={handleOpenCamera} />
 
-      {/* Camera Modal */}
-      <CameraModal
-        visible={cameraModalVisible}
-        onClose={handleCloseCamera}
-        onSubmit={handleSubmitMeal}
-        onSuccess={handleMealSuccess}
-        isLoading={analyzeMeal.isPending || analyzeMeal.isPaused}
-      />
+        {/* Camera Modal */}
+        <CameraModal
+          visible={cameraModalVisible}
+          onClose={handleCloseCamera}
+          onSubmit={handleSubmitMeal}
+          onSuccess={handleMealSuccess}
+          isLoading={analyzeMeal.isPending || analyzeMeal.isPaused}
+        />
 
-      {/* Meal Review Modal */}
-      <MealReviewModal
-        visible={reviewModalVisible}
-        images={currentImages}
-        aiResult={aiResult}
-        userMealTypeHint={currentMealTypeHint}
-        onSave={handleSaveFromReview}
-        onRetake={handleRetake}
-        onClose={handleCloseReview}
-      />
+        {/* Meal Review Modal */}
+        <MealReviewModal
+          visible={reviewModalVisible}
+          images={currentImages}
+          aiResult={aiResult}
+          userMealTypeHint={currentMealTypeHint}
+          onSave={handleSaveFromReview}
+          onRetake={handleRetake}
+          onClose={handleCloseReview}
+        />
 
-      {/* Non-Food Detected Modal */}
-      <NonFoodDetectedModal
-        visible={nonFoodModalVisible}
-        images={currentImages}
-        aiResult={aiResult}
-        onRetake={handleRetakeFromNonFood}
-        onSaveAnyway={handleSaveAnywayFromNonFood}
-        onClose={handleCloseNonFood}
-      />
-    </View>
+        {/* Non-Food Detected Modal */}
+        <NonFoodDetectedModal
+          visible={nonFoodModalVisible}
+          images={currentImages}
+          aiResult={aiResult}
+          onRetake={handleRetakeFromNonFood}
+          onSaveAnyway={handleSaveAnywayFromNonFood}
+          onClose={handleCloseNonFood}
+        />
+      </View>
+    </ReviewContext.Provider>
   )
 }
