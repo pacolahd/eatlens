@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { View, Alert } from 'react-native'
 import { Tabs } from 'expo-router'
 import { Home, Calendar, TrendingUp, User } from 'lucide-react-native'
+import * as Crypto from 'expo-crypto'
 import { useUIStore } from '@/stores/uiStore'
 import { CameraFAB } from '@/components/navigation/CameraFAB'
 import { CameraModal } from '@/components/camera/CameraModal'
@@ -9,6 +10,10 @@ import { MealReviewModal, type EditedMealData } from '@/components/meal/MealRevi
 import { NonFoodDetectedModal } from '@/components/meal/NonFoodDetectedModal'
 import { NetworkStatusBar } from '@/components/NetworkStatusBar'
 import { useAnalyzeMealImages, useSaveMeal } from '@/hooks/useCreateMeal'
+import { useSyncEngine } from '@/hooks/useSyncEngine'
+import { offlineQueue } from '@/lib/offline-queue'
+import { checkIfNetworkError } from '@/lib/utils/errorUtils'
+import { copyImagesToPermanentStorage, cleanupPermanentImages } from '@/lib/utils/imageUtils'
 import { posthog } from '@/lib/posthog'
 import type { ImagePickerAsset } from 'expo-image-picker'
 import type { MealType } from '@/components/camera/CameraModal'
@@ -21,6 +26,7 @@ export default function AppLayout() {
 
   const analyzeMeal = useAnalyzeMealImages()
   const saveMeal = useSaveMeal()
+  const { queueCount } = useSyncEngine()
 
   const [cameraModalVisible, setCameraModalVisible] = useState(false)
   const [reviewModalVisible, setReviewModalVisible] = useState(false)
@@ -40,7 +46,7 @@ export default function AppLayout() {
     setCameraModalVisible(false)
   }
 
-  const handleSubmitMeal = (
+  const handleSubmitMeal = async (
     images: ImagePickerAsset[],
     mealType: MealType | null,
     manualNotes?: ManualMealNotes
@@ -49,10 +55,13 @@ export default function AppLayout() {
     setCurrentImages(images)
     setCurrentMealTypeHint(mealType)
 
+    // Copy images to permanent storage BEFORE mutation
+    // This ensures images survive if mutation fails and gets queued
+    const permanentImages = await copyImagesToPermanentStorage(images)
+
     // Run mutation: upload images + AI analysis
-    // TanStack Query handles offline queueing automatically!
     analyzeMeal.mutate(
-      { images, mealType, manualNotes },
+      { images: permanentImages, mealType, manualNotes },
       {
         onSuccess: ({ aiResult, uploadedData }) => {
           // Close camera modal
@@ -78,15 +87,31 @@ export default function AppLayout() {
             setReviewModalVisible(true)
           }
         },
-        onError: (error) => {
-          // Check if mutation is paused (queued for retry)
-          const isPaused = analyzeMeal.isPaused
+        onError: async (error) => {
+          // Check if it's a network error
+          const isNetworkErr = checkIfNetworkError(error)
 
-          if (isPaused) {
-            // Mutation is queued - good state, will retry when online
+          if (isNetworkErr) {
+            // Network error - add to queue
+            const mutationId = Crypto.randomUUID()
+
+            await offlineQueue.addToQueue({
+              id: mutationId,
+              type: 'analyze-meal',
+              data: {
+                images: permanentImages, // Use permanent URIs
+                mealType,
+                manualNotes,
+              },
+              timestamp: Date.now(),
+              attempts: 0,
+              maxAttempts: 3,
+              status: 'pending',
+            })
+
             Alert.alert(
               'Queued for Upload',
-              'Your meal has been saved locally and will be uploaded when you reconnect to the internet.',
+              `Your meal has been saved locally and will upload when you reconnect. ${queueCount + 1} meal${queueCount + 1 === 1 ? '' : 's'} in queue.`,
               [
                 {
                   text: 'OK',
@@ -99,12 +124,22 @@ export default function AppLayout() {
                 },
               ]
             )
+
+            posthog.capture('meal_queued_offline', {
+              meal_type: mealType,
+              had_manual_notes: !!manualNotes,
+              queue_count: queueCount + 1,
+            })
           } else {
-            // Actual error - not network related
+            // Non-network error - fail immediately
             Alert.alert(
               'Error',
               error.message || 'Failed to analyze meal. Please try again.'
             )
+
+            // Clean up permanent images since we're not queuing
+            await cleanupPermanentImages(permanentImages)
+
             // Don't close camera modal on error - user can retry
           }
         },
@@ -112,7 +147,7 @@ export default function AppLayout() {
     )
   }
 
-  const handleSaveFromReview = (editedData: EditedMealData) => {
+  const handleSaveFromReview = async (editedData: EditedMealData) => {
     if (!aiResult || !uploadedData) {
       Alert.alert('Error', 'Missing meal data. Please try again.')
       return
@@ -133,8 +168,55 @@ export default function AppLayout() {
           setAIResult(null)
           setUploadedData(null)
         },
-        onError: (error) => {
-          Alert.alert('Error', error.message || 'Failed to save meal. Please try again.')
+        onError: async (error) => {
+          // Check if it's a network error
+          const isNetworkErr = checkIfNetworkError(error)
+
+          if (isNetworkErr) {
+            // Network error - add to queue
+            const mutationId = Crypto.randomUUID()
+
+            await offlineQueue.addToQueue({
+              id: mutationId,
+              type: 'save-meal',
+              data: {
+                mealData: editedData,
+                uploadedData,
+                aiResult,
+              },
+              timestamp: Date.now(),
+              attempts: 0,
+              maxAttempts: 3,
+              status: 'pending',
+            })
+
+            Alert.alert(
+              'Queued for Saving',
+              `Your meal will be saved when you reconnect. ${queueCount + 1} meal${queueCount + 1 === 1 ? '' : 's'} in queue.`,
+              [
+                {
+                  text: 'OK',
+                  onPress: () => {
+                    setReviewModalVisible(false)
+                    setCurrentImages([])
+                    setCurrentMealTypeHint(null)
+                    setAIResult(null)
+                    setUploadedData(null)
+                  },
+                },
+              ]
+            )
+
+            posthog.capture('meal_save_queued_offline', {
+              queue_count: queueCount + 1,
+            })
+          } else {
+            // Non-network error - fail immediately
+            Alert.alert(
+              'Error',
+              error.message || 'Failed to save meal. Please try again.'
+            )
+          }
         },
       }
     )
