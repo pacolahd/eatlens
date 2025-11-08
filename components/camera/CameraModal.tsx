@@ -6,7 +6,7 @@ import { HStack } from '@/components/ui/hstack'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { Button, ButtonText, ButtonSpinner, ButtonIcon } from '@/components/ui/button'
-import { Camera, Image as ImageIcon, X, Trash2, Crop, RotateCw, Sparkles } from 'lucide-react-native'
+import { Camera, Image as ImageIcon, X, Trash2, Crop, RotateCw, RotateCcw, Sparkles } from 'lucide-react-native'
 import { pickImageFromCamera, pickImagesFromGallery, cropImage, rotateImage } from '@/lib/utils/imageUtils'
 import type { ImagePickerAsset } from 'expo-image-picker'
 
@@ -19,6 +19,11 @@ interface CameraModalProps {
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack'
 
+// Extend ImagePickerAsset to track original URI before any edits
+type ImageWithOriginal = ImagePickerAsset & {
+  originalUri?: string // Stores the original URI before cropping
+}
+
 const MEAL_TYPES: { value: MealType | null; label: string; icon: string }[] = [
   { value: null, label: 'Let AI Decide', icon: '🤖' },
   { value: 'breakfast', label: 'Breakfast', icon: '🌅' },
@@ -28,7 +33,7 @@ const MEAL_TYPES: { value: MealType | null; label: string; icon: string }[] = [
 ]
 
 export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraModalProps) {
-  const [images, setImages] = useState<ImagePickerAsset[]>([])
+  const [images, setImages] = useState<ImageWithOriginal[]>([])
   const [selectedMealType, setSelectedMealType] = useState<MealType | null>(null)
   const [loading, setLoading] = useState(false)
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null)
@@ -68,15 +73,18 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
   const handleCropImage = async (index: number) => {
     const image = images[index]
     setEditingImageIndex(index)
+
+    // Edit the CURRENT version (cropped or original) for refinements
     const croppedUri = await cropImage(image.uri)
     setEditingImageIndex(null)
 
     if (croppedUri) {
       // Update the image with the cropped version
+      // Preserve originalUri so it can be restored if needed
       setImages((prev) =>
         prev.map((img, i) =>
           i === index
-            ? { ...img, uri: croppedUri }
+            ? { ...img, uri: croppedUri, originalUri: img.originalUri || img.uri }
             : img
         )
       )
@@ -91,10 +99,26 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
 
     if (rotatedUri) {
       // Update the image with the rotated version
+      // Preserve originalUri so user can re-edit with full image later
       setImages((prev) =>
         prev.map((img, i) =>
           i === index
-            ? { ...img, uri: rotatedUri }
+            ? { ...img, uri: rotatedUri, originalUri: img.originalUri || img.uri }
+            : img
+        )
+      )
+    }
+  }
+
+  const handleResetImage = (index: number) => {
+    const image = images[index]
+
+    // Only reset if there's an original to reset to
+    if (image.originalUri && image.originalUri !== image.uri) {
+      setImages((prev) =>
+        prev.map((img, i) =>
+          i === index
+            ? { ...img, uri: img.originalUri! }
             : img
         )
       )
@@ -248,25 +272,46 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
                             <Trash2 size={20} color="#ffffff" />
                           </Pressable>
 
-                          {/* Edit Button - Opens full-screen crop/rotate UI */}
+                          {/* Edit and Reset Buttons */}
                           {editingImageIndex !== index && (
-                            <Pressable
-                              onPress={() => handleCropImage(index)}
+                            <HStack
+                              space="xs"
                               style={{
                                 position: 'absolute',
                                 bottom: 8,
                                 left: 8,
-                                backgroundColor: 'rgba(0, 0, 0, 0.6)',
-                                borderRadius: 20,
-                                padding: 8,
-                                paddingHorizontal: 12,
                               }}
                             >
-                              <HStack space="xs" className="items-center">
-                                <Crop size={16} color="#ffffff" />
-                                <Text className="text-white text-xs">Edit</Text>
-                              </HStack>
-                            </Pressable>
+                              {/* Edit button - edits current version */}
+                              <Pressable
+                                onPress={() => handleCropImage(index)}
+                                style={{
+                                  backgroundColor: 'rgba(0, 0, 0, 0.6)',
+                                  borderRadius: 20,
+                                  padding: 8,
+                                  paddingHorizontal: 12,
+                                }}
+                              >
+                                <HStack space="xs" className="items-center">
+                                  <Crop size={16} color="#ffffff" />
+                                  <Text className="text-white text-xs">Edit</Text>
+                                </HStack>
+                              </Pressable>
+
+                              {/* Reset button - only show if image has been edited */}
+                              {image.originalUri && image.originalUri !== image.uri && (
+                                <Pressable
+                                  onPress={() => handleResetImage(index)}
+                                  style={{
+                                    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+                                    borderRadius: 20,
+                                    padding: 8,
+                                  }}
+                                >
+                                  <RotateCcw size={16} color="#ffffff" />
+                                </Pressable>
+                              )}
+                            </HStack>
                           )}
 
                           {/* Editing Indicator */}

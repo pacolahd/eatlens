@@ -172,6 +172,12 @@ export async function cropImage(uri: string): Promise<string | null> {
 
     return result.path
   } catch (error) {
+    // User cancelled - this is not an error, just return null silently
+    if (error instanceof Error && error.message === 'Cancelled') {
+      return null
+    }
+
+    // Actual error - log it
     console.error('Error cropping image:', error)
     return null
   }
