@@ -36,24 +36,15 @@ export function CameraModal({ visible, onClose, onSubmit, onSuccess }: CameraMod
 
   const handleCamera = useCallback(async () => {
     if (cameraLoading) {
-      console.log('Camera already in use, ignoring duplicate call')
       return // Prevent concurrent camera calls
     }
 
     setCameraLoading(true)
-    console.log('Opening camera...')
-
     const image = await pickImageFromCamera()
-
     setCameraLoading(false)
-    console.log('Camera closed, image received:', !!image)
 
     if (image) {
-      setImages((prev) => {
-        const newImages = [...prev, image].slice(0, 5)
-        console.log('Images updated, count:', newImages.length)
-        return newImages
-      })
+      setImages((prev) => [...prev, image].slice(0, 5))
     }
   }, [cameraLoading])
 
