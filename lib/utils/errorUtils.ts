@@ -7,7 +7,28 @@
  * Used to determine if a mutation should be queued for retry
  */
 export function checkIfNetworkError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  // Extract error message from various possible error structures
+  let message = ''
+
+  if (error instanceof Error) {
+    // Standard Error object
+    message = error.message
+  } else if (typeof error === 'object' && error !== null) {
+    // Handle Supabase PostgrestError or other error objects
+    const errorObj = error as any
+
+    // Try different properties that might contain the error message
+    message = errorObj.message || errorObj.error || errorObj.hint || errorObj.details || ''
+
+    // Also check the code property for Supabase error codes
+    const code = errorObj.code || ''
+    if (code === 'PGRST301' || code === 'ECONNREFUSED') {
+      return true
+    }
+  } else {
+    // Fallback for other types
+    message = String(error)
+  }
 
   const networkKeywords = [
     'network',
@@ -21,6 +42,9 @@ export function checkIfNetworkError(error: unknown): boolean {
     'Network request failed',
     'Connection failed',
     'net::ERR_',
+    'offline',
+    'no internet',
+    'not connected',
   ]
 
   return networkKeywords.some((keyword) =>

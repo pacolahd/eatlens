@@ -301,39 +301,54 @@ export function useSaveMeal() {
     mutationFn: async ({ mealData, uploadedData, aiResult }) => {
       if (!user) throw new Error('User not authenticated')
 
-      // Create meal record in database
-      const { data, error } = await supabase
-        .from('meals')
-        .insert({
-          user_id: user.id,
-          meal_type: mealData.meal_type,
-          meal_date: new Date().toISOString().split('T')[0],
-          name: mealData.name,
-          description: mealData.description,
-          ingredients: mealData.ingredients,
-          cuisine: mealData.cuisine,
-          healthiness: mealData.healthiness,
-          notes: mealData.notes,
-          image_urls: uploadedData.urls,
-          primary_image_url: uploadedData.urls[0],
-          image_metadata: {
-            count: uploadedData.urls.length,
-            paths: uploadedData.paths,
-            uploadedAt: new Date().toISOString(),
-          },
-          confidence: aiResult.confidence,
-          ai_reasoning: aiResult.reasoning,
-          quality_assessment: aiResult.quality_assessment,
-          ai_attempted: true,
-          ai_failed: false,
-        })
-        .select()
-        .single()
+      try {
+        // Create meal record in database
+        const { data, error } = await supabase
+          .from('meals')
+          .insert({
+            user_id: user.id,
+            meal_type: mealData.meal_type,
+            meal_date: new Date().toISOString().split('T')[0],
+            name: mealData.name,
+            description: mealData.description,
+            ingredients: mealData.ingredients,
+            cuisine: mealData.cuisine,
+            healthiness: mealData.healthiness,
+            notes: mealData.notes,
+            image_urls: uploadedData.urls,
+            primary_image_url: uploadedData.urls[0],
+            image_metadata: {
+              count: uploadedData.urls.length,
+              paths: uploadedData.paths,
+              uploadedAt: new Date().toISOString(),
+            },
+            confidence: aiResult.confidence,
+            ai_reasoning: aiResult.reasoning,
+            quality_assessment: aiResult.quality_assessment,
+            ai_attempted: true,
+            ai_failed: false,
+          })
+          .select()
+          .single()
 
-      if (error) {
-        // Clean up images if database insert fails
-        await cleanupImages(uploadedData.paths)
-        throw error
+        if (error) {
+          // Clean up images if database insert fails
+          await cleanupImages(uploadedData.paths)
+          // Convert Supabase error to standard Error with preserved message
+          const errorMessage = error.message || error.hint || error.details || String(error)
+          throw new Error(errorMessage)
+        }
+      } catch (err) {
+        // Catch any network errors or other exceptions
+        // Re-throw as a proper Error object with preserved message
+        if (err instanceof Error) {
+          throw err
+        }
+        const errorMessage =
+          typeof err === 'object' && err !== null && 'message' in err
+            ? String((err as any).message)
+            : String(err)
+        throw new Error(errorMessage)
       }
 
       posthog.capture('meal_saved', {
